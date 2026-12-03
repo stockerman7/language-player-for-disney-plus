@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Disney+ Language Player</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div id="dlp-sidepanel" class="dlp-sp">
+    <header class="dlp-sp-header">
+      <div class="dlp-drawer-brand">
+        <span class="dlp-brand-dot" id="dlp-brand-dot"></span>
+        <span>Language Player</span>
+      </div>
+      <div class="dlp-header-controls">
+        <label class="dlp-switch-wrap" title="확장 프로그램 On/Off (chrome://extensions/shortcuts)">
+          <span class="dlp-switch-label" id="dlp-enabled-label">ON</span>
+          <button
+            type="button"
+            id="dlp-enabled-switch"
+            class="dlp-switch"
+            role="switch"
+            aria-checked="true"
+            aria-label="확장 프로그램 On/Off"
+          ></button>
+        </label>
+        <span class="dlp-header-divider" aria-hidden="true"></span>
+        <label class="dlp-switch-wrap" title="Gemini AI 자동 싱크 On/Off (0.01초 정밀)">
+          <span class="dlp-switch-label" id="dlp-ai-label">AI 싱크</span>
+          <button
+            type="button"
+            id="dlp-ai-switch"
+            class="dlp-switch"
+            role="switch"
+            aria-checked="false"
+            aria-label="AI 자동 싱크 On/Off"
+          ></button>
+        </label>
+      </div>
+    </header>
+
+    <nav class="dlp-tabs" role="tablist" aria-label="Language Player 메뉴">
+      <button type="button" class="dlp-tab-btn is-active" role="tab" aria-selected="true" data-tab="subtitles">자막</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="settings">스타일</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="hotkeys">단축키</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="api">API</button>
+    </nav>
+
+    <main id="dlp-sp-body" class="dlp-drawer-body"></main>
+
+    <footer class="dlp-sp-footer">
+      <div class="dlp-conn-status">
+        <span class="dlp-status-dot" id="dlp-conn-dot"></span>
+        <span id="dlp-conn-text">Disney+ 탭 확인 중…</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

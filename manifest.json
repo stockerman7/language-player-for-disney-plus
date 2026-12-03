@@ -1,0 +1,91 @@
+{
+  "manifest_version": 3,
+  "name": "My Disney+ Language Player",
+  "version": "1.0.0",
+  "description": "Lightweight Disney+ language learning player with Chrome Side Panel, dual custom subtitles, cue list, sync controls, and subtitle-level seek.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "My Disney+ Language Player (On/Off 전환)",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "commands": {
+    "toggle-extension": {
+      "suggested_key": {
+        "default": "Alt+Shift+D",
+        "mac": "Alt+Shift+D"
+      },
+      "description": "확장 프로그램 On/Off 전환"
+    },
+    "toggle-side-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "사이드 패널 열기/닫기"
+    },
+    "run-ai-sync": {
+      "description": "AI 자동 싱크 실행 (0.01초 정밀)"
+    }
+  },
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "tabs",
+    "tabCapture",
+    "offscreen",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "https://*.disneyplus.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.disneyplus.com/*"
+      ],
+      "js": [
+        "src/main/network-bridge.js",
+        "src/main/player-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.disneyplus.com/*"
+      ],
+      "js": [
+        "src/content/loader.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content/*",
+        "src/core/*",
+        "src/disney/*",
+        "src/storage/*",
+        "src/ui/*"
+      ],
+      "matches": [
+        "https://*.disneyplus.com/*"
+      ]
+    }
+  ]
+}

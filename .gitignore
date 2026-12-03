@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Environment & local secrets
+.env
+.env.*
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local working specs (excluded from repository)
+netflix_bookmarks_hotkeys_spec.md
+subtitle_bookmarks_spec.md
