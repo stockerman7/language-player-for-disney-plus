@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "My Disney+ Language Player",
+  "name": "Language Player for Disney+",
   "version": "1.0.0",
-  "description": "Lightweight Disney+ language learning player with Chrome Side Panel, dual custom subtitles, cue list, sync controls, and subtitle-level seek.",
+  "description": "Dual custom subtitles, side panel cue list, bookmarks, one-shot clip replay, and AI auto-sync for Disney+ language learning.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "My Disney+ Language Player (On/Off 전환)",
+    "default_title": "Language Player for Disney+ (On/Off 전환)",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",

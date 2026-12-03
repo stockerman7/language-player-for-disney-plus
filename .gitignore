@@ -19,6 +19,9 @@ npm-debug.log*
 *.swp
 *.swo
 
+# Release packages
+*.zip
+
 # Local working specs (excluded from repository)
 netflix_bookmarks_hotkeys_spec.md
 subtitle_bookmarks_spec.md
