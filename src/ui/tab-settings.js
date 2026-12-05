@@ -29,14 +29,64 @@ export class SettingsTab {
     this._onToggleDragMode = onToggleDragMode;
 
     this._tracksSignature = '';
+    this._activeSlot = 'primary';
+    this._lastDragSlot = null;
     this._cards = {};
+    this._subtabBtns = {};
+    this._subtabDots = {};
 
     this.el = document.createElement('div');
     this.el.className = 'dlp-panel';
     this.el.setAttribute('role', 'tabpanel');
 
-    const scroll = document.createElement('div');
-    scroll.className = 'dlp-scroll';
+    // Top 2-way sub-tabs: [ 주 자막 | 보조 자막 ]
+    const subtabsWrap = document.createElement('div');
+    subtabsWrap.className = 'dlp-style-subtabs';
+
+    const subtabBar = document.createElement('div');
+    subtabBar.className = 'dlp-style-seg';
+    subtabBar.setAttribute('role', 'tablist');
+    subtabBar.setAttribute('aria-label', '자막 종류 선택');
+
+    const slotDefs = [
+      { slot: 'primary', label: '주 자막' },
+      { slot: 'secondary', label: '보조 자막' },
+    ];
+    for (const def of slotDefs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dlp-style-subtab';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(def.slot === this._activeSlot));
+      btn.dataset.slot = def.slot;
+
+      const dot = document.createElement('span');
+      dot.className = 'dlp-style-subtab-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const label = document.createElement('span');
+      label.textContent = def.label;
+
+      btn.append(dot, label);
+      btn.addEventListener('click', () => this._selectSlot(def.slot));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const next = def.slot === 'primary' ? 'secondary' : 'primary';
+          this._selectSlot(next);
+          this._subtabBtns[next].focus();
+        }
+      });
+
+      this._subtabBtns[def.slot] = btn;
+      this._subtabDots[def.slot] = dot;
+      subtabBar.appendChild(btn);
+    }
+
+    subtabsWrap.appendChild(subtabBar);
+
+    this._scrollEl = document.createElement('div');
+    this._scrollEl.className = 'dlp-scroll';
 
     const list = document.createElement('div');
     list.className = 'dlp-section-list';
@@ -45,13 +95,37 @@ export class SettingsTab {
     this._cards.secondary = this._buildCard('secondary', '보조 자막', 'SECONDARY');
 
     list.append(this._cards.primary.root, this._cards.secondary.root);
-    scroll.appendChild(list);
-    this.el.appendChild(scroll);
+    this._scrollEl.appendChild(list);
+    this.el.append(subtabsWrap, this._scrollEl);
+
+    this._selectSlot('primary');
+  }
+
+  _selectSlot(slot) {
+    const target = slot === 'secondary' ? 'secondary' : 'primary';
+    this._activeSlot = target;
+
+    for (const key of ['primary', 'secondary']) {
+      const isActive = key === target;
+      const btn = this._subtabBtns[key];
+      const card = this._cards[key];
+      if (btn) {
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      }
+      if (card) {
+        card.root.style.display = isActive ? '' : 'none';
+      }
+    }
+
+    if (this._scrollEl) {
+      this._scrollEl.scrollTop = 0;
+    }
   }
 
   _buildCard(slot, title, tag) {
     const root = document.createElement('section');
-    root.className = 'dlp-card';
+    root.className = 'dlp-card dlp-style-card';
 
     // Header: Title + "자막 가리기" On/Off Switch
     const header = document.createElement('div');
@@ -77,17 +151,13 @@ export class SettingsTab {
     hideSwitch.setAttribute('role', 'switch');
     hideSwitch.setAttribute('aria-checked', 'false');
     hideSwitch.setAttribute('aria-label', `${title} 가리기`);
+    hideSwitch.title = '화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작';
     hideSwitch.addEventListener('click', () => {
       const next = hideSwitch.getAttribute('aria-checked') !== 'true';
       this._onUpdateTrack(slot, { hidden: next });
     });
     switchWrap.append(switchLabel, hideSwitch);
     header.append(titleWrap, switchWrap);
-
-    const hiddenNote = document.createElement('div');
-    hiddenNote.className = 'dlp-hidden-note';
-    hiddenNote.textContent = '화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작';
-    hiddenNote.style.display = 'none';
 
     // 1. Language selector
     const langField = this._createField('학습 언어 지정');
@@ -207,7 +277,6 @@ export class SettingsTab {
 
     root.append(
       header,
-      hiddenNote,
       langField.wrap,
       posField.wrap,
       scaleField.wrap,
@@ -221,7 +290,6 @@ export class SettingsTab {
     return {
       root,
       hideSwitch,
-      hiddenNote,
       langSelect,
       posSlider,
       posVal: posField.val,
@@ -277,8 +345,33 @@ export class SettingsTab {
       this._populateLanguageOptions('secondary', tracks);
     }
 
+    if ((dragSlot === 'primary' || dragSlot === 'secondary') && dragSlot !== this._lastDragSlot) {
+      this._selectSlot(dragSlot);
+    }
+    this._lastDragSlot = dragSlot || null;
+
     this._syncCard('primary', settings.primary, adapterState.primary, dragSlot === 'primary');
     this._syncCard('secondary', settings.secondary, adapterState.secondary, dragSlot === 'secondary');
+    this._syncSubtabDot('primary', settings.primary);
+    this._syncSubtabDot('secondary', settings.secondary);
+  }
+
+  _syncSubtabDot(slot, cfg) {
+    const dot = this._subtabDots[slot];
+    const btn = this._subtabBtns[slot];
+    if (!dot || !btn || !cfg) return;
+    const isEnabled = cfg.language !== 'none';
+    const isHidden = Boolean(cfg.hidden);
+    dot.classList.toggle('is-on', isEnabled && !isHidden);
+    dot.classList.toggle('is-hidden', isEnabled && isHidden);
+    const label = slot === 'primary' ? '주 자막' : '보조 자막';
+    if (!isEnabled) {
+      btn.title = `${label} · 사용 안 함`;
+    } else if (isHidden) {
+      btn.title = `${label} · 가려짐`;
+    } else {
+      btn.title = `${label} · 표시 중`;
+    }
   }
 
   _populateLanguageOptions(slot, tracks) {
@@ -315,7 +408,6 @@ export class SettingsTab {
     const c = this._cards[slot];
 
     c.hideSwitch.setAttribute('aria-checked', String(Boolean(cfg.hidden)));
-    c.hiddenNote.style.display = cfg.hidden ? 'block' : 'none';
 
     // Select matching option
     if (cfg.language === 'none') {

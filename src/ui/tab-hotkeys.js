@@ -299,7 +299,7 @@ export class HotkeysTab {
       const isRec = this._recordingAction === meta.key;
       card.root.classList.toggle('is-recording', isRec);
       card.editBtn.classList.toggle('is-active', isRec);
-      card.editBtn.textContent = isRec ? '키 입력 대기… (ESC 취소)' : '수정';
+      card.editBtn.textContent = isRec ? '입력 대기 (ESC 취소)' : '수정';
     }
   }
 

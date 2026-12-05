@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Language Player for Disney+
 
-> Last Updated: 2026-12-03
+> Last Updated: 2026-12-05
 
 ## Store Listing
 
@@ -82,16 +82,16 @@ Korean (한국어) — English listing also provided above (add both locales in 
 
 ## Permissions Justification
 
-| Permission | Type | Justification (Copy directly into CWS Privacy tab) |
-|------------|------|----------------------------------------------------|
-| `storage` | permissions | Stores user subtitle styling preferences, custom keyboard shortcuts, per-episode subtitle bookmarks, cached AI sync offsets, and the user's optional Gemini API key locally in `chrome.storage.local`. |
-| `sidePanel` | permissions | Displays the interactive subtitle transcript, bookmark filter, style controls, hotkey editor, and AI sync settings in Chrome's Side Panel scoped exclusively to Disney+ tabs. |
-| `tabs` | permissions | Detects when the active tab is on `disneyplus.com` to automatically enable/disable the tab-scoped Side Panel, routes messages between the Side Panel and the active Disney+ playback tab, and opens the right-click Google Image Search tab directly beside the active Disney+ tab. |
-| `tabCapture` | permissions | Only when the user explicitly enables and triggers the optional AI Auto-Sync feature, captures an 8.5-second audio sample from the active Disney+ tab to align subtitle timestamps to spoken dialogue. Audio is never saved and capture stops immediately after analysis. |
-| `offscreen` | permissions | Hosts a temporary offscreen audio processing context required in Manifest V3 to read the 8.5-second `tabCapture` audio stream when the user runs optional AI Auto-Sync. Closed automatically as soon as capture finishes. |
-| `contextMenus` | permissions | Adds a single right-click context menu item ("Google 이미지에서 '%s' 검색") scoped strictly to Disney+ pages and the extension's Side Panel so learners can visually look up selected subtitle words. |
-| `https://*.disneyplus.com/*` | host_permissions | Injects the custom dual-subtitle overlay, reads subtitle tracks for the side panel transcript, and connects subtitle-level playback/seek controls on Disney+ playback pages. Does not run on any other website. |
-| `https://generativelanguage.googleapis.com/*` | host_permissions | Sends the temporary 8.5-second audio clip and nearby subtitle text directly to Google's official Gemini API using the user's own API key when the user explicitly runs the optional AI Auto-Sync feature. |
+| Permission                                    | Type             | Justification (Copy directly into CWS Privacy tab)                                                                                                                                                                                                                                  |
+| --------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                     | permissions      | Stores user subtitle styling preferences, custom keyboard shortcuts, per-episode subtitle bookmarks, cached AI sync offsets, and the user's optional Gemini API key locally in `chrome.storage.local`.                                                                              |
+| `sidePanel`                                   | permissions      | Displays the interactive subtitle transcript, bookmark filter, style controls, hotkey editor, and AI sync settings in Chrome's Side Panel scoped exclusively to Disney+ tabs.                                                                                                       |
+| `tabs`                                        | permissions      | Detects when the active tab is on `disneyplus.com` to automatically enable/disable the tab-scoped Side Panel, routes messages between the Side Panel and the active Disney+ playback tab, and opens the right-click Google Image Search tab directly beside the active Disney+ tab. |
+| `tabCapture`                                  | permissions      | Only when the user explicitly enables and triggers the optional AI Auto-Sync feature, captures an 8.5-second audio sample from the active Disney+ tab to align subtitle timestamps to spoken dialogue. Audio is never saved and capture stops immediately after analysis.           |
+| `offscreen`                                   | permissions      | Hosts a temporary offscreen audio processing context required in Manifest V3 to read the 8.5-second `tabCapture` audio stream when the user runs optional AI Auto-Sync. Closed automatically as soon as capture finishes.                                                           |
+| `contextMenus`                                | permissions      | Adds a single right-click context menu item ("Google 이미지에서 '%s' 검색") scoped strictly to Disney+ pages and the extension's Side Panel so learners can visually look up selected subtitle words.                                                                                      |
+| `https://*.disneyplus.com/*`                  | host_permissions | Injects the custom dual-subtitle overlay, reads subtitle tracks for the side panel transcript, and connects subtitle-level playback/seek controls on Disney+ playback pages. Does not run on any other website.                                                                     |
+| `https://generativelanguage.googleapis.com/*` | host_permissions | Sends the temporary 8.5-second audio clip and nearby subtitle text directly to Google's official Gemini API using the user's own API key when the user explicitly runs the optional AI Auto-Sync feature.                                                                           |
 
 ---
 
@@ -101,17 +101,17 @@ Korean (한국어) — English listing also provided above (add both locales in 
 
 **Does the extension collect user data?** Yes (only optional user-triggered AI Auto-Sync transmits temporary audio & subtitle text to Google Gemini API; all other data stays local)
 
-| Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
-|-----------|-----------|------------------------|---------|---------------------------|
-| Personally identifiable info | No | No | — | No |
-| Health info | No | No | — | No |
-| Financial info | No | No | — | No |
-| Authentication info | No (user's own Gemini API key is stored locally only and sent only to Google Gemini API as API auth header) | Only to `generativelanguage.googleapis.com` when user runs AI Auto-Sync | Authenticate user's optional Gemini API call | No |
-| Personal communications | No | No | — | No |
-| Location | No | No | — | No |
-| Web history | No | No | — | No |
-| User activity | No | No | — | No |
-| Website content | Yes (temporarily when AI Auto-Sync is enabled) | Only 8.5s tab audio + nearby subtitle text sent directly to Google Gemini API on explicit user request | Compute 0.01s subtitle timing offset for language learning | Sent directly to Google Gemini API only; no developer server, no other third parties |
+| Data Type                    | Collected?                                                                                                  | Transmitted Off-Device?                                                                                | Purpose                                                    | Shared with Third Parties?                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Personally identifiable info | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Health info                  | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Financial info               | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Authentication info          | No (user's own Gemini API key is stored locally only and sent only to Google Gemini API as API auth header) | Only to `generativelanguage.googleapis.com` when user runs AI Auto-Sync                                | Authenticate user's optional Gemini API call               | No                                                                                   |
+| Personal communications      | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Location                     | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Web history                  | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| User activity                | No                                                                                                          | No                                                                                                     | —                                                          | No                                                                                   |
+| Website content              | Yes (temporarily when AI Auto-Sync is enabled)                                                              | Only 8.5s tab audio + nearby subtitle text sent directly to Google Gemini API on explicit user request | Compute 0.01s subtitle timing offset for language learning | Sent directly to Google Gemini API only; no developer server, no other third parties |
 
 ### Data Use Certification
 - [x] Data is NOT sold to third parties
@@ -154,7 +154,8 @@ https://github.com/stockerman7/my-disney-language-player
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.0.0 | 2026-12-03 | Initial Chrome Web Store submission: dual custom subtitles, side panel transcript & search, per-episode bookmarks with contiguous one-shot replay and bookmark-only navigation, 14 IME-independent hotkeys, manual & optional Gemini AI 0.01s auto-sync. | Draft |
+| 1.0.1 | 2026-12-05 | Style tab 2-way Primary/Secondary sub-tabs with live status dots, uniform card size & refined option spacing, compact footer subtitle-hidden badge, and single-line hotkey recording prompt for narrow side panels. | Draft |
+| 1.0.0 | 2026-12-03 | Initial Chrome Web Store submission: dual custom subtitles, side panel transcript & search, per-episode bookmarks with contiguous one-shot replay and bookmark-only navigation, 14 IME-independent hotkeys, manual & optional Gemini AI 0.01s auto-sync. | Published |
 
 ---
 

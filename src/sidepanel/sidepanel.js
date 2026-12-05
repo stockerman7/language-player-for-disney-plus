@@ -94,6 +94,7 @@ class SidePanelController {
     this._aiLabel = document.getElementById('dlp-ai-label');
     this._connDot = document.getElementById('dlp-conn-dot');
     this._connText = document.getElementById('dlp-conn-text');
+    this._hiddenBadge = document.getElementById('dlp-hidden-badge');
     this._tabButtons = Array.from(document.querySelectorAll('.dlp-tab-btn'));
 
     this._hotkeysProxy = {
@@ -994,6 +995,24 @@ class SidePanelController {
     } else {
       this._connDot.className = 'dlp-status-dot is-ok';
       this._connText.textContent = 'Disney+ 재생 중 · 실시간 연결됨';
+    }
+
+    if (this._hiddenBadge) {
+      const pHidden = Boolean(s.primary?.hidden && s.primary?.language !== 'none');
+      const sHidden = Boolean(s.secondary?.hidden && s.secondary?.language !== 'none');
+      if (pHidden && sHidden) {
+        this._hiddenBadge.textContent = '주·보조 가림';
+        this._hiddenBadge.style.display = 'inline-flex';
+      } else if (pHidden) {
+        this._hiddenBadge.textContent = '주 자막 가림';
+        this._hiddenBadge.style.display = 'inline-flex';
+      } else if (sHidden) {
+        this._hiddenBadge.textContent = '보조 자막 가림';
+        this._hiddenBadge.style.display = 'inline-flex';
+      } else {
+        this._hiddenBadge.textContent = '';
+        this._hiddenBadge.style.display = 'none';
+      }
     }
 
     this.subtitlesTab.sync({
