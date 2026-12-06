@@ -5,8 +5,7 @@
 ## Store Listing
 
 **Extension Name** [REQUIRED]
-- English (`_locales/en`): `Language Player for Disney+`
-- Korean (`_locales/ko`): `언어 학습 플레이어 - 디즈니+ 이중 자막 (Language Player)`
+`Language Player for Disney+` (unified across `_locales/en` and `_locales/ko`)
 
 **Short Description** [REQUIRED]
 - English (`_locales/en`, 118 / 132 chars):
