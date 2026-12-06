@@ -6,6 +6,8 @@ const ISOLATED_EVENTS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdo
 const TRIGGER_SIZE = 36;
 const VERTICAL_GAP_BELOW_MINI = 16;
 const FALLBACK_IDLE_MS = 3000;
+const RESIZE_SETTLE_MS = 500;
+const STABLE_FRAMES_TO_LOCK = 2;
 
 function queryDeepFirst(root, selector) {
   if (!root || typeof root.querySelector !== 'function') return null;
@@ -60,19 +62,16 @@ function inspectMiniPlayerAnchor(cachedBtn = null) {
 
   const visible = effectiveOpacity >= 0.05;
   let rect = null;
-  // Lock/measure coordinates only when fully opaque so mid-fade transforms never cause jitter
-  if (effectiveOpacity >= 0.85) {
-    const r = btn.getBoundingClientRect();
-    if (
-      r.width > 0 &&
-      r.height > 0 &&
-      r.top >= 12 &&
-      r.top <= 160 &&
-      r.right >= window.innerWidth * 0.5 &&
-      r.right <= window.innerWidth + 2
-    ) {
-      rect = r;
-    }
+  const r = btn.getBoundingClientRect();
+  if (
+    r.width > 0 &&
+    r.height > 0 &&
+    r.top >= 12 &&
+    r.top <= 160 &&
+    r.right >= window.innerWidth * 0.5 &&
+    r.right <= window.innerWidth + 2
+  ) {
+    rect = r;
   }
 
   return { found: true, visible, opacity: effectiveOpacity, rect, btn };
@@ -123,13 +122,18 @@ function createSettingsIconSvg() {
 export class FloatingTrigger {
   constructor({ root, onClick }) {
     this._lastTriggerPos = '';
+    this._lastSeenViewport = '';
     this._lockedViewport = '';
+    this._stablePosKey = '';
+    this._stablePosFrames = 0;
+    this._settleUntil = Date.now() + RESIZE_SETTLE_MS;
     this._cachedBtn = null;
     this._hovered = false;
     this._appliedOpacity = -1;
     this._appliedInteractive = false;
     this._lastPointerActivityAt = Date.now();
     this._syncRafId = 0;
+    this._resizeObserver = null;
     this._destroyed = false;
 
     this._trigger = document.createElement('button');
@@ -169,8 +173,17 @@ export class FloatingTrigger {
     window.addEventListener('pointerdown', this._onUserActivity, { passive: true });
     window.addEventListener('keydown', this._onUserActivity, { passive: true });
 
+    if (typeof ResizeObserver === 'function' && document.documentElement) {
+      this._resizeObserver = new ResizeObserver(() => {
+        if (!this._destroyed) {
+          this.updateTriggerPosition({ force: true });
+        }
+      });
+      this._resizeObserver.observe(document.documentElement);
+    }
+
     root.appendChild(this._trigger);
-    this.updateTriggerPosition();
+    this.updateTriggerPosition({ force: true });
   }
 
   _applyVisualOpacity(opacity, interactive) {
@@ -206,43 +219,20 @@ export class FloatingTrigger {
     }
   }
 
-  _syncOnce(precomputedAnchor = null) {
-    const anchor = precomputedAnchor || inspectMiniPlayerAnchor(this._cachedBtn);
-    if (anchor.btn) this._cachedBtn = anchor.btn;
-
-    if (this._hovered) {
-      this._applyVisualOpacity(1, true);
-      return true;
-    }
-
-    if (anchor.found) {
-      // Frame-exact 1:1 opacity mirroring with Disney+ native controls (0ms lag)
-      const targetOp = anchor.opacity <= 0.005 ? 0 : anchor.opacity * 0.85;
-      this._applyVisualOpacity(targetOp, anchor.opacity >= 0.15);
-      // Keep 60fps loop active while controls are visible/fading or within 1s of user activity;
-      // stop loop cleanly when fully faded out (0% idle CPU!)
-      return anchor.opacity > 0 || Date.now() - this._lastPointerActivityAt < 1000;
-    }
-
-    // Fallback when Disney+ controls DOM isn't mounted yet
-    const recentlyMoved = Date.now() - this._lastPointerActivityAt < FALLBACK_IDLE_MS;
-    this._applyVisualOpacity(recentlyMoved ? 0.85 : 0, recentlyMoved);
-    return recentlyMoved;
-  }
-
-  updateTriggerPosition({ force = false } = {}) {
-    const anchor = inspectMiniPlayerAnchor(this._cachedBtn);
-    if (anchor.btn) this._cachedBtn = anchor.btn;
-    if (this._syncOnce(anchor)) {
-      this._ensureSyncLoop();
-    }
-
+  _syncPosition(anchor) {
+    const now = Date.now();
     const vpKey = `${window.innerWidth}x${window.innerHeight}`;
-    if (force) {
+
+    if (vpKey !== this._lastSeenViewport) {
+      this._lastSeenViewport = vpKey;
       this._lockedViewport = '';
+      this._stablePosKey = '';
+      this._stablePosFrames = 0;
+      this._settleUntil = now + RESIZE_SETTLE_MS;
     }
+
     if (this._lockedViewport === vpKey) {
-      return;
+      return false;
     }
 
     const rect = anchor.rect;
@@ -254,19 +244,78 @@ export class FloatingTrigger {
         this._trigger.style.top = `${defaultTop}px`;
         this._trigger.style.right = `${defaultRight}px`;
       }
-      return;
+      this._stablePosKey = '';
+      this._stablePosFrames = 0;
+      return now < this._settleUntil;
     }
 
     const centerX = rect.left + rect.width / 2;
     const topPx = Math.round(rect.bottom + VERTICAL_GAP_BELOW_MINI);
     const rightPx = Math.max(8, Math.round(window.innerWidth - centerX - TRIGGER_SIZE / 2));
 
-    this._lockedViewport = vpKey;
     const posKey = `${topPx}:${rightPx}`;
-    if (posKey === this._lastTriggerPos) return;
-    this._lastTriggerPos = posKey;
-    this._trigger.style.top = `${topPx}px`;
-    this._trigger.style.right = `${rightPx}px`;
+    if (posKey !== this._lastTriggerPos) {
+      this._lastTriggerPos = posKey;
+      this._trigger.style.top = `${topPx}px`;
+      this._trigger.style.right = `${rightPx}px`;
+    }
+
+    // Only lock after the post-resize settle window AND 2 consecutive fully-opaque identical frames
+    if (anchor.opacity >= 0.95 && now >= this._settleUntil) {
+      if (posKey === this._stablePosKey) {
+        this._stablePosFrames += 1;
+      } else {
+        this._stablePosKey = posKey;
+        this._stablePosFrames = 1;
+      }
+      if (this._stablePosFrames >= STABLE_FRAMES_TO_LOCK) {
+        this._lockedViewport = vpKey;
+        return false;
+      }
+    } else {
+      this._stablePosKey = '';
+      this._stablePosFrames = 0;
+    }
+
+    return now < this._settleUntil || anchor.opacity > 0;
+  }
+
+  _syncOnce(precomputedAnchor = null) {
+    const anchor = precomputedAnchor || inspectMiniPlayerAnchor(this._cachedBtn);
+    if (anchor.btn) this._cachedBtn = anchor.btn;
+
+    // Align position on the exact same frame as opacity (0ms lag, never flashes at stale pre-resize position)
+    const posSettling = this._syncPosition(anchor);
+
+    if (this._hovered) {
+      this._applyVisualOpacity(1, true);
+      return true;
+    }
+
+    if (anchor.found) {
+      // Frame-exact 1:1 opacity mirroring with Disney+ native controls (0ms lag)
+      const targetOp = anchor.opacity <= 0.005 ? 0 : anchor.opacity * 0.85;
+      this._applyVisualOpacity(targetOp, anchor.opacity >= 0.15);
+      // Keep 60fps loop active while settling after resize, while controls are visible/fading,
+      // or within 1s of user activity; stop cleanly when idle (0% idle CPU!)
+      return posSettling || anchor.opacity > 0 || Date.now() - this._lastPointerActivityAt < 1000;
+    }
+
+    // Fallback when Disney+ controls DOM isn't mounted yet
+    const recentlyMoved = Date.now() - this._lastPointerActivityAt < FALLBACK_IDLE_MS;
+    this._applyVisualOpacity(recentlyMoved ? 0.85 : 0, recentlyMoved);
+    return posSettling || recentlyMoved;
+  }
+
+  updateTriggerPosition({ force = false } = {}) {
+    if (force) {
+      this._cachedBtn = null;
+      this._lockedViewport = '';
+      this._stablePosKey = '';
+      this._stablePosFrames = 0;
+      this._settleUntil = Date.now() + RESIZE_SETTLE_MS;
+    }
+    this._syncOnceAndSchedule();
   }
 
   destroy() {
@@ -274,6 +323,10 @@ export class FloatingTrigger {
     if (this._syncRafId) {
       cancelAnimationFrame(this._syncRafId);
       this._syncRafId = 0;
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
     }
     window.removeEventListener('pointermove', this._onUserActivity);
     window.removeEventListener('pointerdown', this._onUserActivity);

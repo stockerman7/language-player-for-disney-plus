@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Language Player for Disney+
 
-> Last Updated: 2026-12-05
+> Last Updated: 2026-12-06
 
 ## Store Listing
 
@@ -154,7 +154,7 @@ https://github.com/stockerman7/my-disney-language-player
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.0.1 | 2026-12-05 | Style tab 2-way Primary/Secondary sub-tabs with live status dots, uniform card size & refined option spacing, compact footer subtitle-hidden badge, and single-line hotkey recording prompt for narrow side panels. | Draft |
+| 1.0.1 | 2026-12-06 | Style tab 2-way Primary/Secondary sub-tabs with live status dots, uniform card size & refined option spacing, compact footer subtitle-hidden badge, single-line hotkey recording prompt for narrow side panels, and 60fps ResizeObserver-backed top-right trigger alignment during Side Panel open/close. | Draft |
 | 1.0.0 | 2026-12-03 | Initial Chrome Web Store submission: dual custom subtitles, side panel transcript & search, per-episode bookmarks with contiguous one-shot replay and bookmark-only navigation, 14 IME-independent hotkeys, manual & optional Gemini AI 0.01s auto-sync. | Published |
 
 ---
