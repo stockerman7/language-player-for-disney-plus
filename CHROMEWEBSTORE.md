@@ -1,24 +1,26 @@
 # Chrome Web Store Listing — Language Player for Disney+
 
-> Last Updated: 2026-12-06
+> Last Updated: 2026-12-07
 
 ## Store Listing
 
 **Extension Name** [REQUIRED]
-Language Player for Disney+
+- English (`_locales/en`): `Language Player for Disney+`
+- Korean (`_locales/ko`): `언어 학습 플레이어 - 디즈니+ 이중 자막 (Language Player)`
 
 **Short Description** [REQUIRED]
-Dual custom subtitles, side panel cue list, bookmarks, one-shot clip replay, and AI auto-sync for Disney+ language learning.
+- English (`_locales/en`, 118 / 132 chars):
+  `Dual custom subtitles, side panel transcript, bookmarks & AI sync for Disney+ language study, learning, and shadowing.`
+- Korean (`_locales/ko`, 86 / 132 chars):
+  `디즈니플러스(디즈니+) 이중 자막, 사이드 패널 대본, 북마크 구간 반복, 0.01초 AI 자동 싱크로 영어 공부와 외국어 쉐도잉·언어 학습을 돕는 플레이어입니다.`
 
-*(124 / 132 characters — matches `manifest.json` exactly)*
-
-**Detailed Description (English — Primary)** [REQUIRED]
-Turn Disney+ into a dedicated language-learning player with dual custom subtitles, an interactive side panel transcript, subtitle bookmarks, and 0.01-second AI auto-sync.
+**Detailed Description (English — `en` Locale)** [REQUIRED]
+Turn Disney+ into a dedicated player for language study, language learning, and shadowing with dual custom subtitles, an interactive side panel transcript, subtitle bookmarks, and 0.01-second AI auto-sync.
 
 Key Features:
-- Dual Custom Subtitles: Display two subtitle languages at once with independent size, color, font weight, shadow, background opacity, line wrap, and vertical position controls. Drag subtitles directly over the video to place them where you want.
-- Interactive Side Panel Transcript: Follow the full episode subtitle list beside the video with 0.01-second timestamps, instant click-to-seek, and built-in text search (Cmd+F / Ctrl+F).
-- Subtitle Bookmarks & One-Shot Clip Replay: Star important lines while watching (or press B) and filter to review only bookmarked lines (press V). Clicking or stepping through bookmarked lines automatically plays each line (and immediately consecutive bookmarked lines) once and pauses cleanly at the end.
+- Dual & Bilingual Subtitles: Display two subtitle languages at once with independent size, color, font weight, shadow, background opacity, line wrap, and vertical position controls. Drag subtitles directly over the video to place them where you want.
+- Interactive Side Panel Transcript: Follow the full episode subtitle list beside the video with 0.01-second timestamps, instant click-to-seek, and built-in text search (Cmd+F / Ctrl+F) for effortless study and review.
+- Subtitle Bookmarks & Shadowing One-Shot Replay: Star useful sentences while watching (press B) and toggle Bookmark Filter (press V) to practice only saved lines. Clicking or stepping through bookmarked lines plays each sentence (including immediately consecutive bookmarked lines) once and pauses cleanly at the end—ideal for shadowing practice.
 - Subtitle-Level Navigation & Custom Hotkeys: Jump to previous, repeat, or next subtitles, toggle subtitle visibility, nudge subtitle height, and fine-tune sync without interfering with Disney+ default controls. All shortcuts work reliably across English and Korean keyboards and can be customized or disabled.
 - Precision Manual & Optional AI Auto-Sync: Adjust timing in 0.10s or 0.01s increments, sync a line to the current moment in one click, or enable optional Gemini AI Auto-Sync using your own API key to align subtitles to speech automatically.
 - Right-Click Image Lookup: Select any word or phrase in subtitles or the side panel and open Google Image Search right next to your Disney+ tab.
@@ -38,16 +40,16 @@ Questions or bug reports: https://github.com/stockerman7/my-disney-language-play
 
 ---
 
-**상세 설명 (한국어 로캘 추가 시 사용 가능)**
-Disney+ 시청 중 외국어 학습을 돕는 이중 커스텀 자막, 사이드 패널 자막 목록, 자막 북마크 구간 재생, 0.01초 정밀 AI 자동 싱크 플레이어입니다.
+**상세 설명 (한국어 — `ko` 로캘)**
+디즈니플러스(디즈니+) 시청 중 영어 공부와 외국어 언어 학습·쉐도잉을 돕는 이중 자막(통합 자막), 사이드 패널 대본, 자막 북마크 구간 반복, 0.01초 정밀 AI 자동 싱크 플레이어입니다.
 
 주요 기능:
-- 이중 커스텀 자막: 주 자막과 보조 자막을 동시에 표시하며 크기, 색상, 굵기, 그림자, 배경 투명도, 줄바꿈, 세로 위치를 각각 자유롭게 설정할 수 있습니다. 영상 위에서 자막을 직접 드래그해 배치할 수도 있습니다.
-- 실시간 사이드 패널 자막 목록: 영상 옆 사이드 패널에서 전체 대사를 0.01초 타임스탬프와 함께 확인하고, 클릭으로 즉시 이동하거나 검색(Cmd+F / Ctrl+F)할 수 있습니다.
-- 자막 북마크 & 구간 1회 재생: 시청 중 단축키(B) 또는 별표 아이콘으로 원하는 대사를 북마크하고, 북마크 필터(V)에서 해당 대사만 모아 복습할 수 있습니다. 북마크 필터에서 대사를 선택하거나 이동하면 이어지는 북마크 구간을 1회 재생한 뒤 끝에서 자동으로 멈춥니다.
-- 자막 단위 탐색 & 한/영 무관 단축키: 이전/반복/다음 자막 이동, 자막 가리기, 높이 조절, 싱크 조절 단축키가 한/영 입력기 상태와 무관하게 동작하며 모두 원하는 키로 변경할 수 있습니다.
-- 수동 싱크 & 선택형 AI 자동 싱크: 0.10초/0.01초 단위 수동 보정은 물론, 본인의 Google Gemini API 키를 등록하면 오디오 분석 기반 0.01초 정밀 AI 자동 싱크를 사용할 수 있습니다.
-- 우클릭 이미지 검색: 자막이나 사이드 패널에서 단어를 드래그해 우클릭하면 현재 탭 바로 옆에서 Google 이미지 검색으로 뜻을 시각적으로 확인할 수 있습니다.
+- 이중 자막(통합 자막) & 자유 스타일: 주 자막과 보조 자막을 동시에 띄우고 크기, 색상, 굵기, 그림자, 배경 투명도, 줄바꿈, 세로 위치를 각각 자유롭게 조절할 수 있습니다. 영상 위에서 자막을 직접 드래그해 배치할 수도 있습니다.
+- 실시간 사이드 패널 대본 & 검색: 영상 옆 사이드 패널에서 전체 대본을 0.01초 타임스탬프와 함께 보며 클릭으로 즉시 이동하고, 검색(Cmd+F / Ctrl+F)으로 원하는 표현을 바로 찾을 수 있습니다.
+- 자막 북마크 & 쉐도잉 1회 구간 재생: 시청 중 단축키(B)나 별표 버튼으로 중요한 표현을 북마크하고, 북마크 필터(V)로 모아 복습할 수 있습니다. 북마크 목록에서 대사를 클릭하거나 앞/뒤로 이동하면 바로 이어지는 연속 북마크 대사까지 1회 재생한 뒤 끝에서 자동으로 멈춰 영어 공부와 쉐도잉 연습에 최적화되어 있습니다.
+- 자막 단위 탐색 & 한/영 무관 단축키: 이전/반복/다음 자막 이동, 자막 가리기, 높이 조절, 싱크 조절 단축키가 한/영 입력기 상태와 무관하게 동작하며 모두 원하는 키로 바꿀 수 있습니다.
+- 수동 싱크 & 선택형 AI 자동 싱크: 0.10초/0.01초 단위 수동 보정은 물론, 본인의 Google Gemini API 키를 등록하면 음성 분석 기반 0.01초 정밀 AI 자동 싱크를 사용할 수 있습니다.
+- 우클릭 이미지 검색: 자막이나 사이드 패널에서 단어를 드래그해 우클릭하면 현재 디즈니+ 탭 바로 옆에서 Google 이미지 검색으로 뜻을 직관적으로 확인할 수 있습니다.
 
 개인정보 및 안내:
 모든 설정, 북마크, 선택 입력 API 키는 사용자 기기 내부에만 저장되며 개발자 서버나 추적 도구를 사용하지 않습니다. 본 확장 프로그램은 독립적으로 제작된 비공식 도구이며 Disney+와 제휴·승인 관계가 없습니다.
@@ -154,6 +156,7 @@ https://github.com/stockerman7/my-disney-language-player
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.0.3 | 2026-12-07 | Added `_locales/en` & `_locales/ko` localized titles/summaries for Chrome Web Store search discovery (`study`, `shadowing`, `디즈니플러스`, `언어 학습`, `영어 공부`, `이중 자막`), filtered forced narrative subtitle tracks (`--forced--`) from the language dropdown when full tracks exist, and included the 60fps ResizeObserver trigger alignment fix. | Draft |
 | 1.0.2 | 2026-12-06 | Fixed top-right settings trigger position drift and 200ms snap lag during Side Panel open/close using 60fps ResizeObserver-backed 500ms settle tracking and 2-frame lock stability (0% idle CPU). | Draft |
 | 1.0.1 | 2026-12-05 | Style tab 2-way Primary/Secondary sub-tabs with live status dots, uniform card size & refined option spacing, compact footer subtitle-hidden badge, and single-line hotkey recording prompt for narrow side panels. | Published |
 | 1.0.0 | 2026-12-03 | Initial Chrome Web Store submission: dual custom subtitles, side panel transcript & search, per-episode bookmarks with contiguous one-shot replay and bookmark-only navigation, 14 IME-independent hotkeys, manual & optional Gemini AI 0.01s auto-sync. | Published |

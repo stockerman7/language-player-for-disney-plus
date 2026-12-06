@@ -7,7 +7,7 @@ OUTPUT="language-player-for-disney-plus-v${VERSION}.zip"
 
 rm -f "$OUTPUT"
 
-zip -r "$OUTPUT" manifest.json icons src \
+zip -r "$OUTPUT" manifest.json _locales icons src \
   -x "*.DS_Store" \
   -x "__MACOSX/*" \
   -x "*.map"

@@ -1,0 +1,26 @@
+{
+  "extName": {
+    "message": "언어 학습 플레이어 - 디즈니+ 이중 자막 (Language Player)",
+    "description": "한국어 크롬 및 크롬 웹 스토어에 표시되는 확장 프로그램 이름."
+  },
+  "extDescription": {
+    "message": "디즈니플러스(디즈니+) 이중 자막, 사이드 패널 대본, 북마크 구간 반복, 0.01초 AI 자동 싱크로 영어 공부와 외국어 쉐도잉·언어 학습을 돕는 플레이어입니다.",
+    "description": "한국어 크롬 웹 스토어 요약 설명 (132자 이하)."
+  },
+  "actionTitle": {
+    "message": "언어 학습 플레이어 - 디즈니+ 이중 자막 (On/Off 전환)",
+    "description": "툴바 아이콘 툴팁."
+  },
+  "cmdToggleExtension": {
+    "message": "확장 프로그램 On/Off 전환",
+    "description": "확장 프로그램 켜기/끄기 단축키 설명."
+  },
+  "cmdToggleSidePanel": {
+    "message": "사이드 패널 열기/닫기",
+    "description": "사이드 패널 토글 단축키 설명."
+  },
+  "cmdRunAiSync": {
+    "message": "AI 자동 싱크 실행 (0.01초 정밀)",
+    "description": "AI 자동 싱크 실행 단축키 설명."
+  }
+}

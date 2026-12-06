@@ -19,6 +19,11 @@ function trackOptionLabel(track) {
   return parts.join(' ');
 }
 
+function isForcedTrack(track) {
+  if (!track) return false;
+  return Boolean(track.forced) || /--forced--/i.test(String(track.label || ''));
+}
+
 function trackPreferenceKey(track) {
   return `${track.language}|${track.label}|${track.forced ? 'F' : ''}`;
 }
@@ -391,8 +396,11 @@ export class SettingsTab {
       return;
     }
 
+    const nonForced = tracks.filter((t) => !isForcedTrack(t));
+    const displayTracks = nonForced.length > 0 ? nonForced : tracks;
+
     const seenKeys = new Set();
-    for (const track of tracks) {
+    for (const track of displayTracks) {
       const key = trackPreferenceKey(track);
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
