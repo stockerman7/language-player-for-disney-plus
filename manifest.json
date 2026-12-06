@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Language Player for Disney+",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Dual custom subtitles, side panel cue list, bookmarks, one-shot clip replay, and AI auto-sync for Disney+ language learning.",
   "icons": {
     "16": "icons/icon-16.png",
