@@ -3,6 +3,7 @@
 
 import { SettingsStore } from '../storage/settings.js';
 import { extractEpisodeKey } from '../storage/ai-sync-cache.js';
+import { clearAllChunkCache } from '../storage/chunk-cache.js';
 import {
   BOOKMARKS_STORAGE_KEY,
   loadEpisodeBookmarks,
@@ -68,6 +69,7 @@ class SidePanelController {
     this.paused = true;
     this.dragSlot = null;
     this.bookmarkFilterActive = false;
+    this.chunkProgress = { status: 'idle', done: 0, total: 0 };
     this.adapterState = EMPTY_ADAPTER_STATE;
     this.primaryIndex = -1;
     this.activeTabName = 'subtitles';
@@ -90,6 +92,8 @@ class SidePanelController {
     this._brandDot = document.getElementById('dlp-brand-dot');
     this._enabledSwitch = document.getElementById('dlp-enabled-switch');
     this._enabledLabel = document.getElementById('dlp-enabled-label');
+    this._chunkSwitch = document.getElementById('dlp-chunk-switch');
+    this._chunkLabel = document.getElementById('dlp-chunk-label');
     this._aiSwitch = document.getElementById('dlp-ai-switch');
     this._aiLabel = document.getElementById('dlp-ai-label');
     this._connDot = document.getElementById('dlp-conn-dot');
@@ -147,6 +151,13 @@ class SidePanelController {
       onSaveApiConfig: async ({ apiKey, model }) => {
         await this.settings.updateAiSync({ apiKey, model, modelExplicitlyChosen: true });
       },
+      onSaveChunkApiConfig: async (patch) => {
+        await this.settings.updateChunkApi(patch);
+      },
+      onClearChunkCache: async () => {
+        await clearAllChunkCache();
+        await this._sendToActiveTab({ type: 'DLP_CLEAR_CHUNK_CACHE' });
+      },
       onTestConnection: async ({ apiKey, model }) => {
         return chrome.runtime.sendMessage({
           type: 'DLP_TEST_GEMINI_API',
@@ -190,6 +201,14 @@ class SidePanelController {
       const next = this._enabledSwitch.getAttribute('aria-checked') !== 'true';
       await this.settings.update({ enabled: next });
     });
+
+    // Header Chunk Mode ON/OFF toggle
+    if (this._chunkSwitch) {
+      this._chunkSwitch.addEventListener('click', async () => {
+        const next = this._chunkSwitch.getAttribute('aria-checked') !== 'true';
+        await this.settings.update({ chunkEnabled: next });
+      });
+    }
 
     // Header AI Auto-Sync ON/OFF toggle
     // IMPORTANT: Call _triggerAiAutoSync() synchronously before any await so getDisplayMedia keeps the click gesture!
@@ -280,6 +299,9 @@ class SidePanelController {
         this.dragSlot = message.dragSlot || null;
         if (typeof message.bookmarkFilterActive === 'boolean') {
           this.bookmarkFilterActive = message.bookmarkFilterActive;
+        }
+        if (message.chunkProgress && typeof message.chunkProgress === 'object') {
+          this.chunkProgress = message.chunkProgress;
         }
         if (typeof message.pathname === 'string' && message.pathname) {
           this.currentPathname = message.pathname;
@@ -567,6 +589,7 @@ class SidePanelController {
     this.currentPathname = '';
     this.dragSlot = null;
     this.bookmarkFilterActive = false;
+    this.chunkProgress = { status: 'idle', done: 0, total: 0 };
     this.adapterState = EMPTY_ADAPTER_STATE;
     this.primaryIndex = -1;
     this._renderAll();
@@ -606,6 +629,9 @@ class SidePanelController {
     this.dragSlot = res.dragSlot || null;
     if (typeof res.bookmarkFilterActive === 'boolean') {
       this.bookmarkFilterActive = res.bookmarkFilterActive;
+    }
+    if (res.chunkProgress && typeof res.chunkProgress === 'object') {
+      this.chunkProgress = res.chunkProgress;
     }
     if (typeof res.pathname === 'string' && res.pathname) {
       this.currentPathname = res.pathname;
@@ -970,11 +996,17 @@ class SidePanelController {
 
     const s = this.settings.get();
     const enabled = s.enabled !== false;
+    const chunkEnabled = Boolean(s.chunkEnabled);
     const aiEnabled = Boolean(s.aiSync && s.aiSync.enabled);
 
     this._enabledSwitch.setAttribute('aria-checked', String(enabled));
     this._enabledLabel.textContent = enabled ? 'ON' : 'OFF';
     this._brandDot.classList.toggle('is-off', !enabled);
+
+    if (this._chunkSwitch && this._chunkLabel) {
+      this._chunkSwitch.setAttribute('aria-checked', String(chunkEnabled));
+      this._chunkLabel.style.color = chunkEnabled ? 'var(--accent-bright)' : '';
+    }
 
     this._aiSwitch.setAttribute('aria-checked', String(aiEnabled));
     this._aiLabel.style.color = aiEnabled ? 'var(--accent-bright)' : '';
@@ -1022,6 +1054,7 @@ class SidePanelController {
       starredKeys: this._starredKeys,
       currentTime: this._lastCurrentTime,
       bookmarkFilterActive: this.bookmarkFilterActive,
+      chunkProgress: this.chunkProgress,
     });
     this.subtitlesTab.setActiveIndex(
       this.primaryIndex,

@@ -8,6 +8,7 @@ export const BOOKMARKS_STORAGE_KEY = 'dlp_bookmarks_v1';
 export const MAX_BOOKMARKED_EPISODES = 200;
 export const BOOKMARK_CONTIGUOUS_GAP_SEC = 1.5;
 export const BOOKMARK_CLIP_STOP_TAIL_SEC = 0.08;
+export const SUBTITLE_REPLAY_STOP_TAIL_SEC = -0.025;
 export const BOOKMARK_CLIP_ENTRY_LEAD_SEC = 2.0;
 export const BOOKMARK_CLIP_LANDING_TIMEOUT_MS = 12000;
 
@@ -117,20 +118,27 @@ export function buildBookmarkClips(
  * backward from 22:00 to a top bookmark at 05:00 on fresh reload) from cancelling or
  * prematurely pausing before the seek lands.
  */
-export function createBookmarkClipTracker(clip, token = 1, nowMs = Date.now()) {
+export function createBookmarkClipTracker(
+  clip,
+  token = 1,
+  nowMs = Date.now(),
+  { stopTailSec = BOOKMARK_CLIP_STOP_TAIL_SEC, isSubtitleReplay = false } = {}
+) {
   if (!clip || !Number.isFinite(clip.start) || !Number.isFinite(clip.end)) {
     return null;
   }
   const start = Math.max(0, Number(clip.start));
   const end = Math.max(start + 0.15, Number(clip.end));
+  const tail = Number.isFinite(Number(stopTailSec)) ? Number(stopTailSec) : BOOKMARK_CLIP_STOP_TAIL_SEC;
   return {
     token,
     clipId: clip.id || clip.cueId || null,
     startIndex: Number.isFinite(clip.startIndex) ? clip.startIndex : null,
     endIndex: Number.isFinite(clip.endIndex) ? clip.endIndex : null,
+    isSubtitleReplay: Boolean(isSubtitleReplay),
     start,
     end,
-    stopAt: end + BOOKMARK_CLIP_STOP_TAIL_SEC,
+    stopAt: Math.max(start + 0.08, end + tail),
     createdAt: nowMs,
     armed: false,
     armedAt: 0,

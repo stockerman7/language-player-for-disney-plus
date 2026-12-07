@@ -1,0 +1,585 @@
+// Core Chunk Engine — noise filtering, contraction/hyphen-preserving tokenizer,
+// chunk-to-token alignment, sliding-window batch planner (2~3 min lookahead),
+// Gemini prompt & JSON parser, and forced-English Google Search URL builder.
+
+const BRACKET_NOISE_RE = /\[[^\]\n]*\]|\([^)\n]*\)/g;
+const MUSIC_SYMBOL_RE = /[♪♫♩♬]+/g;
+
+// Preserves contractions (don't, I've, y'all, o'clock) and hyphenated compounds (well-known, mother-in-law)
+// Also recognizes bracketed/parenthesized non-dialogue tags as separate 'noise' tokens.
+const TOKEN_SCAN_RE =
+  /(\r?\n)|(\[[^\]\n]*\]|\([^)\n]*\))|([A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*(?:-[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*)*)|([ \t]+)|([^\sA-Za-z0-9[\]()]+)/g;
+
+export function stripNonDialogueNoise(text) {
+  return String(text || '')
+    .replace(BRACKET_NOISE_RE, ' ')
+    .replace(MUSIC_SYMBOL_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isNonDialogueCue(text) {
+  const cleaned = stripNonDialogueNoise(text);
+  return !/[A-Za-z0-9]/.test(cleaned);
+}
+
+export function normalizeTokenWord(word) {
+  return String(word || '')
+    .replace(/’/g, "'")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Tokenize subtitle text without altering a single displayed character.
+ * Contractions ("don't") and hyphenated words ("well-known") stay as one word token.
+ */
+export function tokenizeSubtitleText(text) {
+  const src = String(text || '');
+  if (!src) return [];
+
+  const tokens = [];
+  let wordIndex = 0;
+  let lastIndex = 0;
+  TOKEN_SCAN_RE.lastIndex = 0;
+
+  let m;
+  while ((m = TOKEN_SCAN_RE.exec(src)) !== null) {
+    if (m.index > lastIndex) {
+      tokens.push({
+        text: src.slice(lastIndex, m.index),
+        type: 'punct',
+        normalized: '',
+        wordIndex: -1,
+      });
+    }
+    const raw = m[0];
+    if (m[1]) {
+      tokens.push({ text: raw, type: 'newline', normalized: '', wordIndex: -1 });
+    } else if (m[2]) {
+      tokens.push({ text: raw, type: 'noise', normalized: '', wordIndex: -1 });
+    } else if (m[3]) {
+      tokens.push({
+        text: raw,
+        type: 'word',
+        normalized: normalizeTokenWord(raw),
+        wordIndex: wordIndex++,
+      });
+    } else if (m[4]) {
+      tokens.push({ text: raw, type: 'space', normalized: '', wordIndex: -1 });
+    } else {
+      tokens.push({ text: raw, type: 'punct', normalized: '', wordIndex: -1 });
+    }
+    lastIndex = TOKEN_SCAN_RE.lastIndex;
+  }
+
+  if (lastIndex < src.length) {
+    tokens.push({
+      text: src.slice(lastIndex),
+      type: 'punct',
+      normalized: '',
+      wordIndex: -1,
+    });
+  }
+
+  return tokens;
+}
+
+function extractNormalizedWords(phrase) {
+  return tokenizeSubtitleText(phrase)
+    .filter((t) => t.type === 'word')
+    .map((t) => t.normalized)
+    .filter(Boolean);
+}
+
+const DANGLING_DETERMINERS = new Set([
+  'the', 'a', 'an', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
+  'this', 'that', 'these', 'those',
+]);
+
+/**
+ * Trim accidental leading/trailing determiners (e.g. "beats the" when baseForm is "beat",
+ * or "the grenade" when baseForm is "grenade") without touching legitimate idioms like
+ * "on the house", "worth a shot", or "a piece of cake".
+ */
+export function sanitizeChunkSurface(surface, baseForm) {
+  const cleanSurface = String(surface || '').trim();
+  const cleanBase = String(baseForm || '').trim();
+  if (!cleanSurface) return '';
+
+  const sTokens = tokenizeSubtitleText(cleanSurface).filter((t) => t.type === 'word');
+  const bWords = extractNormalizedWords(cleanBase);
+  if (sTokens.length < 2 || bWords.length === 0) return cleanSurface;
+
+  let startIdx = 0;
+  let endIdx = sTokens.length - 1;
+
+  while (endIdx > startIdx) {
+    const lastWord = sTokens[endIdx].normalized;
+    const baseLast = bWords[bWords.length - 1];
+    if (DANGLING_DETERMINERS.has(lastWord) && lastWord !== baseLast) {
+      endIdx -= 1;
+    } else {
+      break;
+    }
+  }
+
+  while (startIdx < endIdx) {
+    const firstWord = sTokens[startIdx].normalized;
+    const baseFirst = bWords[0];
+    if (DANGLING_DETERMINERS.has(firstWord) && firstWord !== baseFirst) {
+      startIdx += 1;
+    } else {
+      break;
+    }
+  }
+
+  if (startIdx === 0 && endIdx === sTokens.length - 1) {
+    return cleanSurface;
+  }
+  return sTokens
+    .slice(startIdx, endIdx + 1)
+    .map((t) => t.text)
+    .join(' ');
+}
+
+/**
+ * Map analyzed chunks onto tokenized subtitle text.
+ * Supports contiguous multi-word chunks and separable 2-part phrasal verbs (gap <= 2 words).
+ * Returns `{ tokens, matchedChunks }` where each token carries `chunkIndex` (-1 if none).
+ */
+export function mapChunksToTokens(tokens, chunks) {
+  const annotated = tokens.map((t) => ({ ...t, chunkIndex: -1 }));
+  if (!Array.isArray(chunks) || chunks.length === 0) {
+    return { tokens: annotated, matchedChunks: [] };
+  }
+
+  const wordPositions = [];
+  for (let i = 0; i < annotated.length; i++) {
+    if (annotated[i].type === 'word') {
+      wordPositions.push(i);
+    }
+  }
+  if (wordPositions.length === 0) {
+    return { tokens: annotated, matchedChunks: [] };
+  }
+
+  // Sort chunks longest-first so multi-word phrases win over shorter sub-phrases
+  const sorted = chunks
+    .map((c) => {
+      const baseForm = String(c?.baseForm || c?.surface || '').trim();
+      const surface = sanitizeChunkSurface(String(c?.surface || '').trim(), baseForm);
+      return {
+        surface,
+        baseForm,
+        meaningEn: String(c?.meaningEn || '').trim(),
+        subChunks: Array.isArray(c?.subChunks)
+          ? c.subChunks.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 2)
+          : [],
+        source: c?.source || 'ai',
+        words: extractNormalizedWords(surface),
+      };
+    })
+    .filter((c) => c.words.length > 0)
+    .sort((a, b) => b.words.length - a.words.length || b.surface.length - a.surface.length);
+
+  const usedTokenIndices = new Set();
+  const matchedChunks = [];
+
+  for (const chunk of sorted) {
+    const wLen = chunk.words.length;
+    let foundWordSlotIndices = null;
+
+    // 1) Exact contiguous word-sequence match
+    for (let i = 0; i <= wordPositions.length - wLen; i++) {
+      let ok = true;
+      for (let j = 0; j < wLen; j++) {
+        const tokIdx = wordPositions[i + j];
+        if (usedTokenIndices.has(tokIdx) || annotated[tokIdx].normalized !== chunk.words[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        foundWordSlotIndices = [];
+        for (let j = 0; j < wLen; j++) {
+          foundWordSlotIndices.push(wordPositions[i + j]);
+        }
+        break;
+      }
+    }
+
+    // 2) Separable phrasal verb fallback (e.g., "figure it out" matching "figure out", max gap 2 words)
+    if (!foundWordSlotIndices && wLen === 2) {
+      for (let i = 0; i < wordPositions.length; i++) {
+        const firstTokIdx = wordPositions[i];
+        if (usedTokenIndices.has(firstTokIdx) || annotated[firstTokIdx].normalized !== chunk.words[0]) {
+          continue;
+        }
+        for (let gap = 1; gap <= 2 && i + 1 + gap < wordPositions.length; gap++) {
+          const secondTokIdx = wordPositions[i + 1 + gap];
+          if (!usedTokenIndices.has(secondTokIdx) && annotated[secondTokIdx].normalized === chunk.words[1]) {
+            foundWordSlotIndices = [firstTokIdx, secondTokIdx];
+            break;
+          }
+        }
+        if (foundWordSlotIndices) break;
+      }
+    }
+
+    if (!foundWordSlotIndices) continue;
+
+    const chunkIdx = matchedChunks.length;
+    const isContiguousSpan =
+      foundWordSlotIndices.length > 1 &&
+      foundWordSlotIndices[foundWordSlotIndices.length - 1] - foundWordSlotIndices[0] <=
+        foundWordSlotIndices.length * 2 + 2;
+
+    const coveredTokens = new Set(foundWordSlotIndices);
+    if (isContiguousSpan && foundWordSlotIndices.length === wLen) {
+      const spanStart = foundWordSlotIndices[0];
+      const spanEnd = foundWordSlotIndices[foundWordSlotIndices.length - 1];
+      let hasNewlineOrOtherWord = false;
+      for (let k = spanStart; k <= spanEnd; k++) {
+        if (annotated[k].type === 'newline') {
+          hasNewlineOrOtherWord = true;
+          break;
+        }
+        if (annotated[k].type === 'word' && !coveredTokens.has(k)) {
+          hasNewlineOrOtherWord = true;
+          break;
+        }
+      }
+      if (!hasNewlineOrOtherWord) {
+        for (let k = spanStart; k <= spanEnd; k++) {
+          coveredTokens.add(k);
+        }
+      }
+    }
+
+    const tokenIndices = Array.from(coveredTokens).sort((a, b) => a - b);
+    for (const idx of tokenIndices) {
+      usedTokenIndices.add(idx);
+      annotated[idx].chunkIndex = chunkIdx;
+    }
+
+    matchedChunks.push({
+      chunkIndex: chunkIdx,
+      tokenIndices,
+      surface: chunk.surface,
+      baseForm: chunk.baseForm,
+      meaningEn: chunk.meaningEn,
+      subChunks: chunk.subChunks.filter(
+        (sub) => normalizeTokenWord(sub) !== normalizeTokenWord(chunk.baseForm)
+      ),
+      source: chunk.source,
+    });
+  }
+
+  return { tokens: annotated, matchedChunks };
+}
+
+/**
+ * Plan a 2~3 minute Sliding Window chunk analysis batch around `currentIndex`.
+ * Instead of burning quota on an entire 600-cue episode up front, only analyzes
+ * `[currentIndex - backCues, currentIndex + aheadCues]` (~60 cues = 1 request)
+ * and refills quietly only when playback approaches within `refillAheadCues` of uncached cues.
+ */
+export function planSlidingWindowBatch(
+  cues,
+  currentIndex = 0,
+  {
+    backCues = 5,
+    aheadCues = 55,
+    priorityRadius = 5,
+    refillAheadCues = 20,
+    maxBatchSize = 60,
+    cachedCueIds = null,
+    forceImmediate = false,
+  } = {}
+) {
+  if (!Array.isArray(cues) || cues.length === 0) {
+    return { needsFetch: false, priorityBatch: [], windowBatch: [], totalPending: 0 };
+  }
+
+  const safeCenter =
+    Number.isFinite(currentIndex) && currentIndex >= 0
+      ? Math.min(cues.length - 1, Math.floor(currentIndex))
+      : 0;
+
+  const winStart = Math.max(0, safeCenter - backCues);
+  const winEnd = Math.min(cues.length - 1, safeCenter + aheadCues);
+  const pStart = Math.max(0, safeCenter - priorityRadius);
+  const pEnd = Math.min(cues.length - 1, safeCenter + priorityRadius);
+  const refillEnd = Math.min(cues.length - 1, safeCenter + refillAheadCues);
+
+  const isCached = (id) => {
+    if (!cachedCueIds) return false;
+    if (typeof cachedCueIds.has === 'function') return cachedCueIds.has(id);
+    return false;
+  };
+
+  // Check if any dialogue cue within the immediate refill horizon is still uncached
+  let hasUncachedNear = Boolean(forceImmediate);
+  if (!hasUncachedNear) {
+    for (let i = winStart; i <= refillEnd; i++) {
+      const cue = cues[i];
+      if (!cue || !cue.id || isNonDialogueCue(cue.text)) continue;
+      if (!isCached(cue.id)) {
+        hasUncachedNear = true;
+        break;
+      }
+    }
+  }
+
+  if (!hasUncachedNear) {
+    return { needsFetch: false, priorityBatch: [], windowBatch: [], totalPending: 0 };
+  }
+
+  // Check if current cue itself (or immediate ±priorityRadius) needs urgent priority fetch
+  const priorityBatch = [];
+  const windowBatch = [];
+  const cap = Math.max(10, Math.min(70, Number(maxBatchSize) || 60));
+
+  for (let i = winStart; i <= winEnd; i++) {
+    const cue = cues[i];
+    if (!cue || !cue.id || isNonDialogueCue(cue.text)) continue;
+    if (isCached(cue.id)) continue;
+
+    const item = { id: cue.id, text: stripNonDialogueNoise(cue.text) };
+    if (i >= pStart && i <= pEnd) {
+      priorityBatch.push(item);
+    } else if (windowBatch.length < cap) {
+      windowBatch.push(item);
+    }
+  }
+
+  // Only pause for an urgent priority batch when the current cue (or immediate next 2 cues, e.g. right after [music])
+  // is still uncached. When playback is already covered and we're simply refilling ahead, use 1 quiet windowBatch!
+  let immediateUncached = false;
+  const immStart = Math.max(0, safeCenter - 1);
+  const immEnd = Math.min(cues.length - 1, safeCenter + 2);
+  for (let i = immStart; i <= immEnd; i++) {
+    const c = cues[i];
+    if (c && c.id && !isNonDialogueCue(c.text) && !isCached(c.id)) {
+      immediateUncached = true;
+      break;
+    }
+  }
+
+  if (!immediateUncached && priorityBatch.length > 0) {
+    const merged = [...priorityBatch, ...windowBatch].slice(0, cap);
+    return {
+      needsFetch: merged.length > 0,
+      priorityBatch: [],
+      windowBatch: merged,
+      totalPending: merged.length,
+    };
+  }
+
+  const totalPending = priorityBatch.length + windowBatch.length;
+  return {
+    needsFetch: totalPending > 0,
+    priorityBatch,
+    windowBatch,
+    totalPending,
+  };
+}
+
+export const CHUNK_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          cueId: { type: 'string' },
+          chunks: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                surface: { type: 'string' },
+                baseForm: { type: 'string' },
+                meaningEn: { type: 'string' },
+                subChunks: {
+                  type: 'array',
+                  items: { type: 'string' },
+                },
+              },
+              required: ['surface', 'baseForm', 'meaningEn', 'subChunks'],
+            },
+          },
+        },
+        required: ['cueId', 'chunks'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+export function buildChunkAnalysisPrompt(batchCues) {
+  const lines = batchCues.map((c) => `${c.id}: ${c.text}`).join('\n');
+  return [
+    'You are an expert English linguistics tutor helping ESL learners watch Disney+ shows.',
+    'For each subtitle cue ("<cueId>: <English dialogue>"), extract ONLY high-value learning items:',
+    '(A) Useful multi-word English chunks: phrasal verbs ("put up with", "figure out"), idioms ("worth a shot", "on the house", "give him a pass"), and natural collocations ("make sense", "bad habit").',
+    '(B) Short natural spoken expressions/exclamations worth learning as a whole phrase (e.g. "It\'s stuck", "What the hell", "Fair enough", "No wonder", "Beats me").',
+    '(C) Genuinely FAMOUS real-world people, historical figures, or major cultural icons (e.g. "Albert Einstein", "Shakespeare", "Taylor Swift"): extract their full name as ONE chunk with a 1-line English identity and empty "subChunks".',
+    '(D) Sparingly (at most 1-2 per cue), uncommon concrete objects or vivid B2+/C1 vocabulary words worth looking up (e.g. "grenade", "splintery", "plank", "maim", "chandelier").',
+    'Rules:',
+    '1. Strictly skip common/everyday words ("spray", "dad", "hotel", "house", "good", "know", "look", "like"), basic grammar combos ("I am", "in the", "to be", "that is"), and ordinary/fictional character names ("Ray Eastman", "Haley", "Luke", "Phil").',
+    '2. OMIT cues completely from "items" if they have NO high-value items (saves output tokens).',
+    '3. "surface" MUST be the exact substring from the cue; "baseForm" is the dictionary lemma (or full name/expression); "meaningEn" is <= 10 English words; "subChunks" has 0-2 smaller expressions not duplicating baseForm (empty for single words or famous people).',
+    'Return valid JSON strictly matching the schema.',
+    '',
+    'Cues:',
+    lines,
+  ].join('\n');
+}
+
+function extractJsonObject(rawText) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenced = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    try {
+      return JSON.parse(fenced);
+    } catch {
+      const start = fenced.indexOf('{');
+      const end = fenced.lastIndexOf('}');
+      if (start >= 0 && end > start) {
+        try {
+          return JSON.parse(fenced.slice(start, end + 1));
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+  }
+}
+
+/**
+ * Parse and sanitize Gemini's structured JSON chunk batch response.
+ * Omitted cues are automatically marked as analyzed with `chunks: []`.
+ */
+export function parseChunkBatchResponse(rawText, batchCues) {
+  const parsed = extractJsonObject(rawText);
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: '청크 분석 JSON 응답 파싱 실패' };
+  }
+
+  const cueMap = new Map();
+  for (const c of batchCues || []) {
+    if (c && c.id) cueMap.set(c.id, String(c.text || ''));
+  }
+
+  const chunksByCueId = {};
+  for (const id of cueMap.keys()) {
+    chunksByCueId[id] = { source: 'ai', chunks: [] };
+  }
+
+  const items = Array.isArray(parsed.items) ? parsed.items : [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const cueId = String(item.cueId || '').trim();
+    if (!cueMap.has(cueId)) continue;
+
+    const rawChunks = Array.isArray(item.chunks) ? item.chunks : [];
+    const cleaned = [];
+    const seenSurfaces = new Set();
+
+    for (const c of rawChunks) {
+      if (!c || typeof c !== 'object') continue;
+      const baseForm = String(c.baseForm || c.surface || '').trim();
+      const surface = sanitizeChunkSurface(String(c.surface || '').trim(), baseForm);
+      const meaningEn = String(c.meaningEn || '').trim();
+      if (!surface || !baseForm) continue;
+
+      const normSurface = normalizeTokenWord(surface);
+      if (!normSurface || seenSurfaces.has(normSurface)) continue;
+      seenSurfaces.add(normSurface);
+
+      const normBase = normalizeTokenWord(baseForm);
+      const subChunks = [];
+      if (Array.isArray(c.subChunks)) {
+        for (const sub of c.subChunks) {
+          const s = String(sub || '').trim();
+          const normSub = normalizeTokenWord(s);
+          if (!s || !normSub || normSub === normBase) continue;
+          if (!subChunks.some((existing) => normalizeTokenWord(existing) === normSub)) {
+            subChunks.push(s);
+          }
+          if (subChunks.length >= 2) break;
+        }
+      }
+
+      cleaned.push({
+        surface,
+        baseForm,
+        meaningEn,
+        subChunks,
+        source: 'ai',
+      });
+    }
+
+    chunksByCueId[cueId] = { source: 'ai', chunks: cleaned };
+  }
+
+  return { ok: true, chunksByCueId };
+}
+
+export const WORD_LOOKUP_SCHEMA = {
+  type: 'object',
+  properties: {
+    baseForm: { type: 'string' },
+    meaningEn: { type: 'string' },
+  },
+  required: ['baseForm', 'meaningEn'],
+};
+
+export function buildWordLookupPrompt(word, sentence = '') {
+  const cleanWord = String(word || '').trim();
+  const cleanSentence = stripNonDialogueNoise(sentence);
+  return [
+    'You are a concise English dictionary for ESL learners.',
+    `Define "${cleanWord}" as used in this subtitle sentence: "${cleanSentence || cleanWord}".`,
+    'Rules:',
+    '1. "baseForm": dictionary lemma form of the word (preserve hyphenated compounds like "half-empty").',
+    '2. "meaningEn": one crisp English definition (<= 12 words, no Korean, no example sentence).',
+    'Return valid JSON matching the schema.',
+  ].join('\n');
+}
+
+export function parseWordLookupResponse(rawText, fallbackWord = '') {
+  const parsed = extractJsonObject(rawText);
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: '단어 뜻 JSON 응답 파싱 실패' };
+  }
+  const baseForm = String(parsed.baseForm || fallbackWord || '').trim();
+  const meaningEn = String(parsed.meaningEn || '').trim();
+  if (!meaningEn) {
+    return { ok: false, error: '단어 뜻 응답이 비어 있습니다.' };
+  }
+  return {
+    ok: true,
+    baseForm: baseForm || String(fallbackWord || '').trim(),
+    meaningEn,
+  };
+}
+
+/**
+ * Build forced-English Google Search URL for either 'means' or 'image' lookup.
+ */
+export function buildGoogleSearchUrl(term, mode = 'means') {
+  const clean = String(term || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (mode === 'image') {
+    return `https://www.google.com/search?udm=2&q=${encodeURIComponent(clean)}&hl=en&gl=us`;
+  }
+  return `https://www.google.com/search?q=${encodeURIComponent(`${clean} means`)}&hl=en&gl=us&lr=lang_en`;
+}

@@ -7,6 +7,14 @@ import {
   extractInteractionText,
   parseAlignmentResponse,
 } from '../core/ai-sync.js';
+import {
+  buildChunkAnalysisPrompt,
+  buildWordLookupPrompt,
+  CHUNK_RESPONSE_SCHEMA,
+  parseChunkBatchResponse,
+  parseWordLookupResponse,
+  WORD_LOOKUP_SCHEMA,
+} from '../core/chunk-engine.js';
 
 const BASE_V1BETA = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const API_REVISION = '2026-05-20';
@@ -42,9 +50,28 @@ function formatApiError(status, bodyText) {
   return `Gemini API 오류 (${status})${detail ? `: ${detail}` : ''}`;
 }
 
-async function callInteractionsApi(apiKey, _model, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+async function callInteractionsApi(
+  apiKey,
+  _model,
+  body,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+  externalSignal = null
+) {
+  if (externalSignal && externalSignal.aborted) {
+    return { ok: false, status: 0, aborted: true, error: '요청이 취소되었습니다.' };
+  }
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
 
   try {
     const res = await fetch(BASE_V1BETA, {
@@ -58,18 +85,41 @@ async function callInteractionsApi(apiKey, _model, body, timeoutMs = REQUEST_TIM
       signal: controller.signal,
     });
     clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
 
     const text = await res.text();
     if (!res.ok) {
-      return { ok: false, status: res.status, error: formatApiError(res.status, text) };
+      let retryAfterMs = 0;
+      const ra = res.headers ? res.headers.get('retry-after') : null;
+      if (ra) {
+        const sec = Number(ra);
+        if (Number.isFinite(sec) && sec > 0) {
+          retryAfterMs = Math.min(30000, Math.round(sec * 1000));
+        }
+      }
+      return {
+        ok: false,
+        status: res.status,
+        retryAfterMs,
+        error: formatApiError(res.status, text),
+      };
     }
 
     const json = JSON.parse(text);
     return { ok: true, status: res.status, data: json };
   } catch (err) {
     clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+    if (externalSignal && externalSignal.aborted) {
+      return { ok: false, status: 0, aborted: true, error: '요청이 취소되었습니다.' };
+    }
     if (err && err.name === 'AbortError') {
-      return { ok: false, status: 0, error: 'Gemini API 응답 시간이 초과되었습니다.' };
+      return {
+        ok: false,
+        status: 0,
+        aborted: !timedOut,
+        error: timedOut ? 'Gemini API 응답 시간이 초과되었습니다.' : '요청이 취소되었습니다.',
+      };
     }
     return {
       ok: false,
@@ -282,4 +332,180 @@ export async function analyzeAudioForSync({
   }
 
   return lastRes || { ok: false, error: 'Gemini 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해 주세요.' };
+}
+
+function abortableDelay(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal && signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Analyze a batch of English subtitle cues for multi-word chunks using Gemini Interactions API.
+ * Retries transient errors (429 / 5xx / timeout / network) with exponential backoff (1s -> 2s, max 2 retries).
+ */
+export async function analyzeChunkBatch({
+  apiKey,
+  model = 'gemini-3.5-flash-lite',
+  cues,
+  signal = null,
+}) {
+  const trimmedKey = String(apiKey || '').trim();
+  if (!trimmedKey) {
+    return { ok: false, status: 0, error: '청크 API 키가 설정되지 않았습니다.' };
+  }
+  if (!Array.isArray(cues) || cues.length === 0) {
+    return { ok: true, chunksByCueId: {}, usedModel: model };
+  }
+
+  const prompt = buildChunkAnalysisPrompt(cues);
+  const maxRetries = 2;
+  let lastError = '청크 분석 요청에 실패했습니다.';
+  let lastStatus = 0;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (signal && signal.aborted) {
+      return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+    }
+
+    const res = await callInteractionsApi(
+      trimmedKey,
+      model,
+      {
+        model,
+        store: false,
+        input: prompt,
+        response_mime_type: 'application/json',
+        response_format: CHUNK_RESPONSE_SCHEMA,
+        generation_config: {
+          temperature: 0.1,
+        },
+      },
+      25000,
+      signal
+    );
+
+    if (res.aborted) {
+      return { ok: false, status: 0, aborted: true, error: res.error };
+    }
+
+    if (res.ok) {
+      const rawText = extractInteractionText(res.data);
+      const parsed = parseChunkBatchResponse(rawText, cues);
+      if (parsed.ok) {
+        return {
+          ok: true,
+          chunksByCueId: parsed.chunksByCueId,
+          usedModel: model,
+        };
+      }
+      lastError = parsed.error || '청크 응답 파싱 오류';
+      lastStatus = 0;
+    } else {
+      lastError = res.error || lastError;
+      lastStatus = Number(res.status || 0);
+      // Do not retry permanent client/auth errors
+      if (lastStatus === 400 || lastStatus === 401 || lastStatus === 403 || lastStatus === 404) {
+        return { ok: false, status: lastStatus, error: lastError };
+      }
+      // On 429 Rate Limit: wait cleanly once (respecting Retry-After or 4.5s) rather than hammering the quota
+      if (lastStatus === 429) {
+        if (attempt >= 1) {
+          return { ok: false, status: 429, rateLimited: true, error: lastError };
+        }
+        const waitMs = Math.max(4500, Math.min(12000, Number(res.retryAfterMs) || 4500));
+        const waited = await abortableDelay(waitMs, signal);
+        if (!waited) {
+          return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+        }
+        continue;
+      }
+    }
+
+    if (attempt < maxRetries) {
+      const waitMs = attempt === 0 ? 1000 : 2000;
+      const waited = await abortableDelay(waitMs, signal);
+      if (!waited) {
+        return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    rateLimited: lastStatus === 429,
+    error: lastError,
+  };
+}
+
+/**
+ * On-demand single-word contextual English definition for intentional Alt/Option + Hover.
+ * Fast, lightweight (~65 total tokens), zero retry spam on 429.
+ */
+export async function lookupWordMeaning({
+  apiKey,
+  model = 'gemini-3.5-flash-lite',
+  word,
+  sentence = '',
+  signal = null,
+}) {
+  const trimmedKey = String(apiKey || '').trim();
+  const cleanWord = String(word || '').trim();
+  if (!trimmedKey) {
+    return { ok: false, noApiKey: true, error: '청크 API 키가 미입력 상태입니다.' };
+  }
+  if (!cleanWord) {
+    return { ok: false, error: '조회할 단어가 비어 있습니다.' };
+  }
+
+  const res = await callInteractionsApi(
+    trimmedKey,
+    model,
+    {
+      model,
+      store: false,
+      input: buildWordLookupPrompt(cleanWord, sentence),
+      response_mime_type: 'application/json',
+      response_format: WORD_LOOKUP_SCHEMA,
+      generation_config: {
+        temperature: 0.1,
+      },
+    },
+    10000,
+    signal
+  );
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status || 0,
+      aborted: Boolean(res.aborted),
+      error: res.error || '단어 뜻 조회 실패',
+    };
+  }
+
+  const rawText = extractInteractionText(res.data);
+  const parsed = parseWordLookupResponse(rawText, cleanWord);
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error };
+  }
+  return {
+    ok: true,
+    baseForm: parsed.baseForm,
+    meaningEn: parsed.meaningEn,
+    usedModel: model,
+  };
 }

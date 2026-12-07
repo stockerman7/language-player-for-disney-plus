@@ -5,7 +5,18 @@ import { ShadowHost } from './host.js';
 import { SubtitleOverlay } from './overlay.js';
 import { FloatingTrigger } from './drawer.js';
 
-export function createAppUI({ settings, onOpenSidePanel }) {
+export function createAppUI({
+  settings,
+  onOpenSidePanel,
+  onToggleChunk,
+  getCueChunks,
+  getCachedWordMeaning,
+  onLookupWord,
+  onHoverPause,
+  onHoverResume,
+  onSearchLookup,
+  onReplayCue,
+}) {
   const host = new ShadowHost();
   const root = host.mount();
 
@@ -37,12 +48,26 @@ export function createAppUI({ settings, onOpenSidePanel }) {
     onChangeVerticalPos: (slot, verticalPos) => {
       settings.updateTrack(slot, { verticalPos });
     },
+    getCueChunks,
+    getCachedWordMeaning,
+    onLookupWord,
+    onHoverPause,
+    onHoverResume,
+    onSearchLookup,
+    onReplayCue,
   });
 
   const trigger = new FloatingTrigger({
     root,
     onClick: () => {
       if (onOpenSidePanel) onOpenSidePanel();
+    },
+    onToggleChunk: (next) => {
+      if (onToggleChunk) {
+        onToggleChunk(next);
+      } else {
+        settings.update({ chunkEnabled: next });
+      }
     },
   });
 
@@ -75,6 +100,7 @@ export function createAppUI({ settings, onOpenSidePanel }) {
       if (payload.playbackActive && enabled) {
         trigger.updateTriggerPosition();
       }
+      trigger.setChunkEnabled(Boolean(payload.settings && payload.settings.chunkEnabled));
 
       overlay.updateSettings(payload.settings);
     },
@@ -99,10 +125,19 @@ export function createAppUI({ settings, onOpenSidePanel }) {
 
     showToast,
 
+    refreshChunks() {
+      overlay.refreshChunks();
+    },
+
+    dismissChunkHover(options) {
+      overlay.dismissHover(options);
+    },
+
     destroy() {
       clearInterval(alignTimer);
       if (toastTimer) clearTimeout(toastTimer);
       trigger.destroy();
+      overlay.destroy();
       window.removeEventListener('resize', onLayoutChange);
       document.removeEventListener('fullscreenchange', onLayoutChange);
       document.removeEventListener('webkitfullscreenchange', onLayoutChange);

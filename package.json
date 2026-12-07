@@ -1,6 +1,6 @@
 {
-  "name": "my-disney-language-player",
-  "version": "1.0.3",
+  "name": "language-player-for-disney-plus",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,10 +1,18 @@
 // Custom dual subtitle overlay with live style application, vertical drag positioning,
-// and automatic non-overlapping vertical collision avoidance between primary & secondary cues.
+// automatic non-overlapping vertical collision avoidance between primary & secondary cues,
+// and Chunk Mode interactive tokenization (250ms Dwell hover popup + left-click 1-shot replay).
 
 import { SHADOW_MAP, WEIGHT_MAP } from '../storage/settings.js';
+import { mapChunksToTokens, tokenizeSubtitleText } from '../core/chunk-engine.js';
+import { extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
+import { ChunkHoverPopup } from './chunk-popup.js';
 
 const MIN_SUBTITLE_GAP_PX = 10;
 const TOP_SAFE_MARGIN_PX = 12;
+const HOVER_ZONE_PAUSE_MS = 160;
+const HOVER_DWELL_MS = 250;
+const HOVER_SWITCH_MS = 80;
+const HOVER_LEAVE_GRACE_MS = 150;
 
 /**
  * Pure helper: given viewport height and measured rects of the lower & upper subtitle
@@ -39,13 +47,75 @@ export function computeNonOverlappingUpperBottomPx({
   return Math.max(0, Math.min(maxBottomPx, neededBottomPx));
 }
 
+function unionRects(elements) {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const el of elements) {
+    if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 && r.height <= 0) continue;
+    if (r.left < left) left = r.left;
+    if (r.top < top) top = r.top;
+    if (r.right > right) right = r.right;
+    if (r.bottom > bottom) bottom = r.bottom;
+  }
+  if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  };
+}
+
 export class SubtitleOverlay {
-  constructor({ root, onChangeVerticalPos }) {
+  constructor({
+    root,
+    onChangeVerticalPos,
+    getCueChunks = null,
+    getCachedWordMeaning = null,
+    onLookupWord = null,
+    onHoverPause = null,
+    onHoverResume = null,
+    onSearchLookup = null,
+    onReplayCue = null,
+  }) {
     this._onChangeVerticalPos = onChangeVerticalPos;
+    this._getCueChunks = getCueChunks;
+    this._getCachedWordMeaning = getCachedWordMeaning;
+    this._onLookupWord = onLookupWord;
+    this._onHoverPause = onHoverPause;
+    this._onHoverResume = onHoverResume;
+    this._onSearchLookup = onSearchLookup;
+    this._onReplayCue = onReplayCue;
+    this._wordLookupSeq = 0;
+
     this._dragSlot = null;
     this._isDragging = false;
     this._settings = null;
     this._activeCues = { primary: null, secondary: null };
+
+    // Chunk token & hover state (primary layer)
+    this._renderedTokens = [];
+    this._renderedTokenEls = [];
+    this._matchedChunks = [];
+    this._renderedPrimarySignature = '';
+    this._zonePauseTimer = null;
+    this._dwellTimer = null;
+    this._leaveTimer = null;
+    this._pendingTargetKey = '';
+    this._activeHoverKey = '';
+    this._activeHoverTokenEls = [];
+    this._lastHoveredTokenEl = null;
+    this._hoverSessionActive = false;
+    this._wasPlayingBeforeHover = false;
+    this._searchClickedInSession = false;
+    this._replayTriggeredInSession = false;
+    this._pointerOverPrimaryZone = false;
 
     this._container = document.createElement('div');
     this._container.className = 'dlp-overlay-container';
@@ -58,6 +128,369 @@ export class SubtitleOverlay {
     this._container.appendChild(this._layers.secondary.el);
     this._container.appendChild(this._layers.primary.el);
     root.appendChild(this._container);
+
+    this._popup = new ChunkHoverPopup({
+      root,
+      onPointerEnter: () => {
+        this._clearLeaveTimer();
+      },
+      onPointerLeave: () => {
+        this._scheduleHoverLeave();
+      },
+      onSearch: (payload) => {
+        this._searchClickedInSession = true;
+        if (this._onSearchLookup) {
+          this._onSearchLookup(payload);
+        }
+      },
+    });
+
+    this._bindPrimaryChunkEvents();
+  }
+
+  _isChunkInteractive() {
+    return Boolean(
+      this._settings &&
+        this._settings.enabled !== false &&
+        this._settings.chunkEnabled &&
+        !this._dragSlot &&
+        !this._settings.primary?.hidden &&
+        this._activeCues.primary
+    );
+  }
+
+  _bindPrimaryChunkEvents() {
+    const layerEl = this._layers.primary.el;
+    const textEl = this._layers.primary.textEl;
+
+    // Prevent Disney+ player from toggling play/pause when interacting with chunk-mode subtitles
+    for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'dblclick']) {
+      textEl.addEventListener(ev, (e) => {
+        if (!this._isChunkInteractive()) return;
+        e.stopPropagation();
+      });
+    }
+
+    // Expanded hover zone (layerEl + invisible ::after cushion) pauses playback smoothly
+    // so the current subtitle stays on screen while moving the cursor toward any phrase.
+    layerEl.addEventListener('pointerenter', () => {
+      if (!this._isChunkInteractive()) return;
+      this._pointerOverPrimaryZone = true;
+      this._clearLeaveTimer();
+      this._scheduleZonePause();
+    });
+
+    layerEl.addEventListener('pointerleave', () => {
+      this._pointerOverPrimaryZone = false;
+      this._lastHoveredTokenEl = null;
+      this._clearZonePauseTimer();
+      this._clearDwellTimer();
+      this._pendingTargetKey = '';
+      this._scheduleHoverLeave();
+    });
+
+    textEl.addEventListener('pointerover', (e) => {
+      if (!this._isChunkInteractive()) return;
+      const target = e.target && e.target.closest ? e.target.closest('.dlp-sub-token') : null;
+      if (!target || !textEl.contains(target)) {
+        this._lastHoveredTokenEl = null;
+        return;
+      }
+      this._lastHoveredTokenEl = target;
+      this._handleTokenPointerOver(target, { forceSingleWord: Boolean(e.altKey) });
+    });
+
+    // Pressing Alt/Option while hovering ANY word (even inside a chunk like "bathtub" in "turn that bathtub into")
+    // immediately peeks at that individual word; releasing Alt while still on a chunk word snaps right back to the chunk!
+    this._onAltKeyDown = (e) => {
+      if (e.key !== 'Alt' || e.repeat) return;
+      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
+        return;
+      }
+      if (!textEl.contains(this._lastHoveredTokenEl)) return;
+      const resolved = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
+        forceSingleWord: true,
+      });
+      if (resolved && resolved.key !== this._activeHoverKey) {
+        this._clearDwellTimer();
+        this._pendingTargetKey = '';
+        this._activateHoverTarget(resolved);
+      }
+    };
+
+    this._onAltKeyUp = (e) => {
+      if (e.key !== 'Alt') return;
+      if (this._popup.isPointerInside()) return; // Keep word popup open while user is moving to click means/image
+      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
+        return;
+      }
+      if (!textEl.contains(this._lastHoveredTokenEl)) return;
+      // If hovering a word inside a chunk, snap smoothly back to the parent chunk on Alt release
+      const parentChunk = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
+        forceSingleWord: false,
+      });
+      if (parentChunk && parentChunk.key !== this._activeHoverKey) {
+        this._clearDwellTimer();
+        this._pendingTargetKey = '';
+        this._activateHoverTarget(parentChunk);
+      }
+    };
+
+    window.addEventListener('keydown', this._onAltKeyDown, { passive: true });
+    window.addEventListener('keyup', this._onAltKeyUp, { passive: true });
+
+    textEl.addEventListener('click', (e) => {
+      if (!this._isChunkInteractive()) return;
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const cue = this._activeCues.primary;
+      if (!cue) return;
+      this._replayTriggeredInSession = true;
+      this.dismissHover({ resume: false });
+      if (this._onReplayCue) {
+        this._onReplayCue(cue);
+      }
+    });
+  }
+
+  _clearZonePauseTimer() {
+    if (this._zonePauseTimer) {
+      clearTimeout(this._zonePauseTimer);
+      this._zonePauseTimer = null;
+    }
+  }
+
+  _scheduleZonePause() {
+    if (this._hoverSessionActive || this._zonePauseTimer) return;
+    this._zonePauseTimer = setTimeout(() => {
+      this._zonePauseTimer = null;
+      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone) return;
+      this._ensureHoverSessionPaused();
+    }, HOVER_ZONE_PAUSE_MS);
+  }
+
+  _ensureHoverSessionPaused() {
+    if (this._hoverSessionActive) return;
+    this._hoverSessionActive = true;
+    this._searchClickedInSession = false;
+    this._replayTriggeredInSession = false;
+    this._wasPlayingBeforeHover = this._onHoverPause ? Boolean(this._onHoverPause()) : false;
+  }
+
+  _clearDwellTimer() {
+    if (this._dwellTimer) {
+      clearTimeout(this._dwellTimer);
+      this._dwellTimer = null;
+    }
+  }
+
+  _clearLeaveTimer() {
+    if (this._leaveTimer) {
+      clearTimeout(this._leaveTimer);
+      this._leaveTimer = null;
+    }
+  }
+
+  _clearActiveHighlights() {
+    for (const el of this._activeHoverTokenEls) {
+      el.classList.remove('is-hover-active');
+    }
+    this._activeHoverTokenEls = [];
+  }
+
+  _resolveTargetFromTokenEl(tokenEl, { forceSingleWord = false } = {}) {
+    const tokIdx = Number(tokenEl.dataset.tokenIdx);
+    const chunkIdx = Number(tokenEl.dataset.chunkIdx);
+    if (!Number.isFinite(tokIdx) || tokIdx < 0 || tokIdx >= this._renderedTokens.length) {
+      return null;
+    }
+
+    const tok = this._renderedTokens[tokIdx];
+
+    // When Alt/Option is held, inspect the exact single word under the cursor even if it is inside a chunk
+    if (forceSingleWord && tok && tok.type === 'word') {
+      return {
+        key: `word:${tokIdx}`,
+        elements: [tokenEl],
+        data: {
+          kind: 'word',
+          word: tok.text,
+        },
+      };
+    }
+
+    if (Number.isFinite(chunkIdx) && chunkIdx >= 0 && chunkIdx < this._matchedChunks.length) {
+      const chunk = this._matchedChunks[chunkIdx];
+      const els = chunk.tokenIndices
+        .map((idx) => this._renderedTokenEls[idx])
+        .filter(Boolean);
+      return {
+        key: `chunk:${chunkIdx}`,
+        elements: els.length > 0 ? els : [tokenEl],
+        data: {
+          kind: 'chunk',
+          surface: chunk.surface,
+          baseForm: chunk.baseForm,
+          meaningEn: chunk.meaningEn,
+          subChunks: chunk.subChunks,
+        },
+      };
+    }
+
+    return null;
+  }
+
+  _handleTokenPointerOver(tokenEl, { forceSingleWord = false } = {}) {
+    this._clearLeaveTimer();
+    const resolved = this._resolveTargetFromTokenEl(tokenEl, { forceSingleWord });
+    if (!resolved) return;
+
+    if (resolved.key === this._activeHoverKey && this._popup.isVisible()) {
+      this._clearDwellTimer();
+      this._pendingTargetKey = '';
+      return;
+    }
+
+    if (resolved.key === this._pendingTargetKey && this._dwellTimer) {
+      return;
+    }
+
+    this._clearDwellTimer();
+    this._pendingTargetKey = resolved.key;
+
+    // 250ms Dwell Timer on fresh entry; quick 80ms transition once hover session is already paused
+    const delayMs = this._hoverSessionActive ? HOVER_SWITCH_MS : HOVER_DWELL_MS;
+    this._dwellTimer = setTimeout(() => {
+      this._dwellTimer = null;
+      this._pendingTargetKey = '';
+      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone) return;
+      this._activateHoverTarget(resolved);
+    }, delayMs);
+  }
+
+  _activateHoverTarget(resolved) {
+    this._clearZonePauseTimer();
+    this._ensureHoverSessionPaused();
+
+    this._clearActiveHighlights();
+    for (const el of resolved.elements) {
+      el.classList.add('is-hover-active');
+    }
+    this._activeHoverTokenEls = resolved.elements;
+    this._activeHoverKey = resolved.key;
+
+    const anchorRect = unionRects(resolved.elements);
+    if (!anchorRect) return;
+
+    if (resolved.data.kind === 'word') {
+      const cue = this._activeCues.primary;
+      const word = resolved.data.word;
+      const cached = this._getCachedWordMeaning
+        ? this._getCachedWordMeaning({ word, cue })
+        : null;
+
+      if (cached && cached.meaningEn) {
+        this._popup.show({
+          anchorRect,
+          data: {
+            kind: 'word',
+            word,
+            baseForm: cached.baseForm || word,
+            meaningEn: cached.meaningEn,
+            loading: false,
+          },
+        });
+        return;
+      }
+
+      const hasApiKey = Boolean(String(this._settings?.chunkApi?.apiKey || '').trim());
+      if (hasApiKey && this._onLookupWord) {
+        this._popup.show({
+          anchorRect,
+          data: { kind: 'word', word, loading: true },
+        });
+        const lookupSeq = ++this._wordLookupSeq;
+        const hoverKey = resolved.key;
+        (async () => {
+          const res = await this._onLookupWord({ word, cue });
+          if (
+            lookupSeq !== this._wordLookupSeq ||
+            hoverKey !== this._activeHoverKey ||
+            !this._popup.isVisible()
+          ) {
+            return;
+          }
+          const latestRect = unionRects(resolved.elements) || anchorRect;
+          if (res && res.ok && res.meaningEn) {
+            this._popup.show({
+              anchorRect: latestRect,
+              data: {
+                kind: 'word',
+                word,
+                baseForm: res.baseForm || word,
+                meaningEn: res.meaningEn,
+                loading: false,
+              },
+            });
+          } else {
+            this._popup.show({
+              anchorRect: latestRect,
+              data: { kind: 'word', word, loading: false },
+            });
+          }
+        })();
+        return;
+      }
+    }
+
+    this._popup.show({
+      anchorRect,
+      data: resolved.data,
+    });
+  }
+
+  _scheduleHoverLeave() {
+    this._clearLeaveTimer();
+    if (!this._hoverSessionActive && !this._popup.isVisible()) return;
+
+    this._leaveTimer = setTimeout(() => {
+      this._leaveTimer = null;
+      if (this._pointerOverPrimaryZone || this._popup.isPointerInside()) return;
+      const shouldResume =
+        this._wasPlayingBeforeHover &&
+        !this._searchClickedInSession &&
+        !this._replayTriggeredInSession;
+      this.dismissHover({ resume: shouldResume });
+    }, HOVER_LEAVE_GRACE_MS);
+  }
+
+  dismissHover({ resume = false } = {}) {
+    this._clearZonePauseTimer();
+    this._clearDwellTimer();
+    this._clearLeaveTimer();
+    this._pendingTargetKey = '';
+    this._activeHoverKey = '';
+    this._clearActiveHighlights();
+    this._popup.hide();
+
+    const wasActive = this._hoverSessionActive;
+    const canResume =
+      resume &&
+      wasActive &&
+      this._wasPlayingBeforeHover &&
+      !this._searchClickedInSession &&
+      !this._replayTriggeredInSession;
+
+    this._hoverSessionActive = false;
+    this._wasPlayingBeforeHover = false;
+    this._searchClickedInSession = false;
+    this._replayTriggeredInSession = false;
+
+    if (canResume && this._onHoverResume) {
+      this._onHoverResume();
+    }
   }
 
   _createLayer(slot, label) {
@@ -138,6 +571,9 @@ export class SubtitleOverlay {
 
   setDragMode(slot) {
     this._dragSlot = slot === 'primary' || slot === 'secondary' ? slot : null;
+    if (this._dragSlot !== null) {
+      this.dismissHover({ resume: false });
+    }
     this._renderSlot('primary');
     this._renderSlot('secondary');
     this._resolveVerticalOverlap();
@@ -149,9 +585,19 @@ export class SubtitleOverlay {
 
   updateSettings(settings) {
     this._settings = settings;
+    if (!this._isChunkInteractive()) {
+      this.dismissHover({ resume: false });
+    }
     this._renderSlot('primary');
     this._renderSlot('secondary');
     this._resolveVerticalOverlap();
+  }
+
+  refreshChunks() {
+    // Avoid disrupting DOM mid-hover; re-render once hover closes or immediately when idle
+    if (this._hoverSessionActive) return;
+    this._renderedPrimarySignature = '';
+    this._renderSlot('primary');
   }
 
   updateCues({ primaryCue, secondaryCue }) {
@@ -165,7 +611,12 @@ export class SubtitleOverlay {
     this._activeCues.primary = primaryCue || null;
     this._activeCues.secondary = secondaryCue || null;
 
-    if (pChanged) this._renderSlot('primary');
+    if (pChanged) {
+      if (this._hoverSessionActive || this._popup.isVisible()) {
+        this.dismissHover({ resume: false });
+      }
+      this._renderSlot('primary');
+    }
     if (sChanged) this._renderSlot('secondary');
     if (pChanged || sChanged) this._resolveVerticalOverlap();
   }
@@ -198,7 +649,6 @@ export class SubtitleOverlay {
     const lowerCfg = primaryIsLower ? pCfg : sCfg;
     const upperCfg = primaryIsLower ? sCfg : pCfg;
 
-    // Anchor lower layer to its configured bottom first
     lower.el.style.bottom = `${lowerCfg.verticalPos}%`;
 
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -209,7 +659,6 @@ export class SubtitleOverlay {
       return;
     }
 
-    // Compute upper layer's baseline bottom edge analytically without mutating DOM twice
     const baselineUpperBottom = vh * (1 - Number(upperCfg.verticalPos) / 100);
     const adjustedBottomPx = computeNonOverlappingUpperBottomPx({
       viewportHeight: vh,
@@ -225,6 +674,57 @@ export class SubtitleOverlay {
     }
   }
 
+  _renderPrimaryTokenized(layer, cue, formatted) {
+    const cached = this._getCueChunks ? this._getCueChunks(cue) : null;
+    const chunks =
+      cached && Array.isArray(cached.chunks)
+        ? cached.chunks
+        : extractFallbackChunksForText(formatted);
+
+    const sig = `${cue.id || ''}|${formatted}|${cached?.source || 'fb'}|${chunks.length}`;
+    if (sig === this._renderedPrimarySignature) {
+      return;
+    }
+    this._renderedPrimarySignature = sig;
+
+    const rawTokens = tokenizeSubtitleText(formatted);
+    const { tokens, matchedChunks } = mapChunksToTokens(rawTokens, chunks);
+
+    this._renderedTokens = tokens;
+    this._matchedChunks = matchedChunks;
+    this._renderedTokenEls = new Array(tokens.length).fill(null);
+
+    layer.textEl.textContent = '';
+    const frag = document.createDocumentFragment();
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.type === 'newline') {
+        frag.appendChild(document.createTextNode(tok.text));
+      } else if (tok.type === 'noise') {
+        const span = document.createElement('span');
+        span.className = 'dlp-sub-noise';
+        span.textContent = tok.text;
+        frag.appendChild(span);
+      } else if (tok.chunkIndex >= 0 || tok.type === 'word') {
+        const span = document.createElement('span');
+        span.className =
+          tok.chunkIndex >= 0 ? 'dlp-sub-token is-chunk-member' : 'dlp-sub-token';
+        span.dataset.tokenIdx = String(i);
+        if (tok.chunkIndex >= 0) {
+          span.dataset.chunkIdx = String(tok.chunkIndex);
+        }
+        span.textContent = tok.text;
+        this._renderedTokenEls[i] = span;
+        frag.appendChild(span);
+      } else {
+        frag.appendChild(document.createTextNode(tok.text));
+      }
+    }
+
+    layer.textEl.appendChild(frag);
+  }
+
   _renderSlot(slot) {
     if (!this._settings) return;
     const cfg = this._settings[slot];
@@ -235,9 +735,13 @@ export class SubtitleOverlay {
     layer.el.classList.toggle('is-draggable', isDraggable);
     layer.badge.textContent = `${layer.label} 위치 · ${cfg.verticalPos}% (위/아래 드래그)`;
 
-    // Respect "자막 가리기" (hidden=true hides overlay while keeping Seek/list 100% active)
+    // Respect "자막 가리기" (hidden=true hides overlay while keeping Seek/list/chunk cache 100% active)
     if (cfg.hidden && !isDraggable) {
       layer.el.classList.add('is-hidden');
+      layer.el.classList.remove('is-chunk-interactive');
+      if (slot === 'primary') {
+        this._renderedPrimarySignature = '';
+      }
       return;
     }
 
@@ -249,6 +753,10 @@ export class SubtitleOverlay {
 
     if (!displayText) {
       layer.el.classList.add('is-hidden');
+      layer.el.classList.remove('is-chunk-interactive');
+      if (slot === 'primary') {
+        this._renderedPrimarySignature = '';
+      }
       return;
     }
 
@@ -256,7 +764,27 @@ export class SubtitleOverlay {
 
     const formatted =
       cfg.lineWrap === 'single' ? displayText.replace(/\n+/g, ' ') : displayText;
-    layer.textEl.textContent = formatted;
+
+    const useChunkTokens =
+      slot === 'primary' &&
+      Boolean(this._settings.chunkEnabled) &&
+      !this._dragSlot &&
+      Boolean(cue);
+
+    layer.el.classList.toggle('is-chunk-interactive', useChunkTokens);
+
+    if (useChunkTokens) {
+      this._renderPrimaryTokenized(layer, cue, formatted);
+    } else {
+      if (slot === 'primary') {
+        this._renderedPrimarySignature = '';
+        this._renderedTokens = [];
+        this._renderedTokenEls = [];
+        this._matchedChunks = [];
+      }
+      layer.textEl.textContent = formatted;
+    }
+
     layer.textEl.classList.toggle('is-single', cfg.lineWrap === 'single');
     layer.textEl.classList.toggle('is-multi', cfg.lineWrap !== 'single');
 
@@ -272,5 +800,18 @@ export class SubtitleOverlay {
     layer.textEl.style.textShadow = shadow;
     layer.textEl.style.backgroundColor = alpha > 0 ? `rgba(10, 12, 14, ${alpha})` : 'transparent';
     layer.textEl.style.padding = alpha > 0 ? '4px 12px' : '0 4px';
+  }
+
+  destroy() {
+    this.dismissHover({ resume: false });
+    if (this._onAltKeyDown) {
+      window.removeEventListener('keydown', this._onAltKeyDown);
+      this._onAltKeyDown = null;
+    }
+    if (this._onAltKeyUp) {
+      window.removeEventListener('keyup', this._onAltKeyUp);
+      this._onAltKeyUp = null;
+    }
+    this._popup.destroy();
   }
 }

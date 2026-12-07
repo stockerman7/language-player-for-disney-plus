@@ -214,6 +214,13 @@ export class SubtitlesTab {
     this._filterStarredOnly = false;
     this._emptyFilterEl = null;
 
+    // Unified stacking status/notification state (progress, info, warn, error)
+    this._noticeOrder = new Map(); // key -> arrival sequence
+    this._noticeSeq = 0;
+    this._dismissedNoticeSigs = new Map(); // key -> dismissed signature
+    this._lastNoticeRenderSig = null;
+    this._lastSyncSnapshot = null;
+
     // Subtitle find popup state (Cmd+F / Ctrl+F)
     this._findOpen = false;
     this._searchQuery = '';
@@ -390,34 +397,13 @@ export class SubtitlesTab {
     });
     this._secRow.append(secLabel, this._secToggleBtn);
 
-    // AI Sync error banner (when AI sync fails)
-    this._aiErrorBar = document.createElement('div');
-    this._aiErrorBar.className = 'dlp-ai-error-bar';
-    this._aiErrorText = document.createElement('span');
-    const retryBtn = document.createElement('button');
-    retryBtn.type = 'button';
-    retryBtn.className = 'dlp-sync-reset-btn';
-    retryBtn.textContent = '재시도';
-    retryBtn.addEventListener('click', () => {
-      if (this._onRunAiSync) this._onRunAiSync();
-    });
-    this._aiErrorBar.append(this._aiErrorText, retryBtn);
+    toolbar.append(topRow, this._secRow);
 
-    // Manual sync offset indicator + reset button (shown when manualSyncOffset !== 0)
-    this._syncBar = document.createElement('div');
-    this._syncBar.className = 'dlp-sync-bar';
-    this._syncBarText = document.createElement('span');
-    this._syncBarText.className = 'dlp-sync-bar-text';
-    const syncResetBtn = document.createElement('button');
-    syncResetBtn.type = 'button';
-    syncResetBtn.className = 'dlp-sync-reset-btn';
-    syncResetBtn.textContent = '싱크 초기화';
-    syncResetBtn.addEventListener('click', () => {
-      if (this._onResetSync) this._onResetSync();
-    });
-    this._syncBar.append(this._syncBarText, syncResetBtn);
-
-    toolbar.append(topRow, this._secRow, this._aiErrorBar, this._syncBar);
+    // Unified sequential notification/status stack directly below the toolbar divider
+    // Houses active progress (Chunk / AI Sync) + dismissible alerts, warnings, errors & manual sync notices
+    this._noticeStackEl = document.createElement('div');
+    this._noticeStackEl.className = 'dlp-notice-stack';
+    this._noticeStackEl.setAttribute('aria-live', 'polite');
 
     // Scrollable list container
     this._scrollEl = document.createElement('div');
@@ -439,7 +425,7 @@ export class SubtitlesTab {
     bodyWrap.className = 'dlp-sub-body';
     bodyWrap.append(this._findBar, this._scrollEl);
 
-    this.el.append(toolbar, bodyWrap);
+    this.el.append(toolbar, this._noticeStackEl, bodyWrap);
   }
 
   isFindOpen() {
@@ -643,6 +629,7 @@ export class SubtitlesTab {
     starredKeys = null,
     currentTime = null,
     bookmarkFilterActive = null,
+    chunkProgress = null,
   }) {
     const primary = adapterState.primary;
     const secondary = adapterState.secondary;
@@ -675,20 +662,23 @@ export class SubtitlesTab {
       filterChangedExternally = true;
     }
 
-    // Left status badge (+ dynamic "(AI)" suffix)
+    // Left status badge (+ dynamic "(AI)" suffix) — borderless dot + text for clean visual consistency
     const badge = formatAlignmentBadge(primary, aiSyncEnabled, aiSyncState);
     this._statusText.textContent = badge.text;
     this._statusDot.className = `dlp-status-dot ${badge.cls}`.trim();
 
-    // Right 0.01s AI start/end delta readout badge
+    // Right 0.01s AI start/end delta readout / action button (height matches adjacent icon buttons)
     if (aiSyncEnabled) {
       this._aiDeltaBtn.style.display = 'inline-flex';
+      this._aiDeltaBtn.classList.remove('is-synced', 'is-error');
       if (aiSyncState.status === 'capturing') {
         this._aiDeltaBtn.textContent = '오디오 수집 중…';
-        this._aiDeltaBtn.classList.remove('is-synced');
       } else if (aiSyncState.status === 'analyzing') {
         this._aiDeltaBtn.textContent = 'AI 분석 중…';
-        this._aiDeltaBtn.classList.remove('is-synced');
+      } else if (aiSyncState.status === 'error') {
+        this._aiDeltaBtn.textContent = '재시도';
+        this._aiDeltaBtn.title = '클릭하여 AI 자동 싱크 다시 시도';
+        this._aiDeltaBtn.classList.add('is-error');
       } else if (aiSyncState.active) {
         this._aiDeltaBtn.textContent = `AI 싱크 ${formatDelta001(aiSyncState.startOffset)}`;
         this._aiDeltaBtn.title = '클릭하여 현재 구간에서 AI 자동 싱크 다시 실행';
@@ -696,29 +686,24 @@ export class SubtitlesTab {
       } else if (aiNeedsSessionPermission) {
         this._aiDeltaBtn.textContent = '1회 권한 허용 · 실행';
         this._aiDeltaBtn.title = '이번 브라우저 세션에서 1회 오디오 공유를 허용하면 다음 화부터 완전 자동으로 실행됩니다';
-        this._aiDeltaBtn.classList.remove('is-synced');
       } else {
         this._aiDeltaBtn.textContent = 'AI 싱크 실행';
         this._aiDeltaBtn.title = '클릭하여 현재 구간에서 AI 자동 싱크 실행';
-        this._aiDeltaBtn.classList.remove('is-synced');
       }
     } else {
       this._aiDeltaBtn.style.display = 'none';
     }
 
-    // AI error banner
-    const showAiError = Boolean(aiSyncEnabled && aiSyncState.status === 'error' && aiSyncState.error);
-    this._aiErrorBar.classList.toggle('is-visible', showAiError);
-    if (showAiError) {
-      this._aiErrorText.textContent = aiSyncState.error;
-    }
-
-    // Manual sync offset bar
-    const hasManualSync = Math.abs(manualOffset) >= 0.005;
-    this._syncBar.classList.toggle('is-visible', hasManualSync);
-    if (hasManualSync) {
-      this._syncBarText.textContent = `수동 싱크 보정: ${formatDelta001(manualOffset)}`;
-    }
+    // Build and render unified sequential status/alert stack below the divider
+    this._lastSyncSnapshot = {
+      settings,
+      adapterState,
+      chunkProgress,
+      manualOffset,
+      aiSyncEnabled,
+      aiSyncState,
+    };
+    this._renderNoticeStack(this._lastSyncSnapshot);
 
     // Secondary inline toggle visibility
     const hasSecondary = Boolean(secondary && secondary.track && secondary.cues.length > 0);
@@ -984,10 +969,29 @@ export class SubtitlesTab {
     if (row.classList.contains('is-filtered-out')) return;
     const containerHeight = this._scrollEl.clientHeight;
     if (containerHeight <= 0) return;
-    const targetTop = Math.max(
-      0,
-      row.offsetTop - containerHeight / 2 + row.offsetHeight / 2
-    );
+
+    // Measure directly relative to the scroll viewport (immune to offsetParent / header / notice height)
+    // so the active subtitle card aligns dead-center in the visible subtitle list box.
+    let targetTop;
+    if (
+      typeof this._scrollEl.getBoundingClientRect === 'function' &&
+      typeof row.getBoundingClientRect === 'function'
+    ) {
+      const scrollRect = this._scrollEl.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      if (scrollRect.height > 0 && rowRect.height > 0) {
+        const rowCenterInScroll =
+          rowRect.top - scrollRect.top + this._scrollEl.scrollTop + rowRect.height / 2;
+        targetTop = Math.max(0, Math.round(rowCenterInScroll - scrollRect.height / 2));
+      }
+    }
+    if (typeof targetTop !== 'number') {
+      targetTop = Math.max(
+        0,
+        Math.round(row.offsetTop - containerHeight / 2 + row.offsetHeight / 2)
+      );
+    }
+
     const distance = Math.abs(targetTop - this._scrollEl.scrollTop);
     // Avoid dizzying long smooth scrolls across many rows (e.g., after seek or panel reopen)
     const effectiveBehavior =
@@ -1006,5 +1010,205 @@ export class SubtitlesTab {
         this.scrollToIndex(nearest, behavior);
       }
     }
+  }
+
+  _dismissNotice(key, signature) {
+    this._dismissedNoticeSigs.set(key, signature);
+    this._lastNoticeRenderSig = null;
+    if (this._lastSyncSnapshot) {
+      this._renderNoticeStack(this._lastSyncSnapshot);
+    }
+  }
+
+  _renderNoticeStack({
+    settings,
+    chunkProgress,
+    manualOffset,
+    aiSyncEnabled,
+    aiSyncState,
+  }) {
+    const candidates = [];
+    const chunkEnabled = Boolean(settings && settings.chunkEnabled);
+
+    // 1. Chunk preprocessing progress
+    if (
+      chunkEnabled &&
+      chunkProgress &&
+      (chunkProgress.status === 'priority' || chunkProgress.status === 'background') &&
+      chunkProgress.total > 0
+    ) {
+      const done = Math.min(chunkProgress.total, Math.max(0, Number(chunkProgress.done) || 0));
+      const pct = Math.min(100, Math.max(4, Math.round((done / chunkProgress.total) * 100)));
+      candidates.push({
+        key: 'chunk-progress',
+        signature: `run:${chunkProgress.runId || 0}`,
+        level: 'progress',
+        dotCls: 'is-loading',
+        text: chunkProgress.status === 'priority' ? '청크 우선 분석 중…' : '현재 구간 청크 분석 중…',
+        progress: { done, total: chunkProgress.total, pct },
+      });
+    }
+
+    // 2. AI Auto-Sync progress
+    if (aiSyncEnabled && (aiSyncState.status === 'capturing' || aiSyncState.status === 'analyzing')) {
+      candidates.push({
+        key: 'ai-progress',
+        signature: 'ai-run',
+        level: 'progress',
+        dotCls: 'is-loading',
+        text:
+          aiSyncState.status === 'capturing'
+            ? aiSyncState.message || 'AI 싱크 오디오 수집 중…'
+            : aiSyncState.message || 'AI 싱크 분석 중…',
+      });
+    }
+
+    // 3. AI Auto-Sync error (retry button lives in the top toolbar button — no duplicate button here)
+    if (aiSyncEnabled && aiSyncState.status === 'error' && aiSyncState.error) {
+      candidates.push({
+        key: 'ai-error',
+        signature: `ai-err:${aiSyncState.error}`,
+        level: 'error',
+        dotCls: 'is-error',
+        text: aiSyncState.error,
+      });
+    }
+
+    // 4. Chunk warning / error notice (e.g. API key unset fallback or auth error)
+    if (chunkEnabled && chunkProgress && chunkProgress.notice && chunkProgress.notice.message) {
+      const n = chunkProgress.notice;
+      const lvl = n.level === 'error' ? 'error' : n.level === 'warn' ? 'warn' : 'info';
+      candidates.push({
+        key: 'chunk-notice',
+        signature: String(n.id || n.message),
+        level: lvl,
+        dotCls: lvl === 'error' ? 'is-error' : lvl === 'warn' ? 'is-est' : 'is-ok',
+        text: n.message,
+      });
+    }
+
+    // 5. Manual sync offset active notice
+    if (Math.abs(manualOffset) >= 0.005) {
+      const deltaStr = formatDelta001(manualOffset);
+      candidates.push({
+        key: 'manual-sync',
+        signature: `manual:${deltaStr}`,
+        level: 'info',
+        dotCls: 'is-ok',
+        text: `수동 싱크 보정 ${deltaStr}`,
+        action: {
+          label: '초기화',
+          onClick: () => {
+            if (this._onResetSync) this._onResetSync();
+          },
+        },
+      });
+    }
+
+    // Clean up resolved notices from order/dismissal maps so future runs re-appear cleanly
+    const activeKeys = new Set(candidates.map((c) => c.key));
+    for (const k of Array.from(this._noticeOrder.keys())) {
+      if (!activeKeys.has(k)) {
+        this._noticeOrder.delete(k);
+        this._dismissedNoticeSigs.delete(k);
+      }
+    }
+
+    // Filter dismissed items and assign monotonic arrival sequence for sequential bottom stacking
+    const visibleItems = [];
+    for (const item of candidates) {
+      if (this._dismissedNoticeSigs.get(item.key) === item.signature) {
+        continue;
+      }
+      if (!this._noticeOrder.has(item.key)) {
+        this._noticeOrder.set(item.key, ++this._noticeSeq);
+      }
+      visibleItems.push(item);
+    }
+
+    visibleItems.sort(
+      (a, b) => (this._noticeOrder.get(a.key) || 0) - (this._noticeOrder.get(b.key) || 0)
+    );
+
+    const renderSig = visibleItems
+      .map(
+        (i) =>
+          `${i.key}|${i.signature}|${i.text}|${i.progress ? `${i.progress.done}/${i.progress.total}` : ''}`
+      )
+      .join(';;');
+
+    if (renderSig === this._lastNoticeRenderSig) {
+      return;
+    }
+    this._lastNoticeRenderSig = renderSig;
+
+    this._noticeStackEl.textContent = '';
+    if (visibleItems.length === 0) {
+      this._noticeStackEl.classList.remove('is-visible');
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of visibleItems) {
+      const row = document.createElement('div');
+      row.className = `dlp-notice-row is-${item.level}`;
+      row.setAttribute('role', item.level === 'error' ? 'alert' : 'status');
+
+      const left = document.createElement('div');
+      left.className = 'dlp-notice-left';
+
+      const dot = document.createElement('span');
+      dot.className = `dlp-status-dot ${item.dotCls || ''}`.trim();
+
+      const textEl = document.createElement('span');
+      textEl.className = 'dlp-notice-text';
+      textEl.textContent = item.text;
+      textEl.title = item.text;
+
+      left.append(dot, textEl);
+
+      const right = document.createElement('div');
+      right.className = 'dlp-notice-right';
+
+      if (item.progress) {
+        const track = document.createElement('div');
+        track.className = 'dlp-chunk-progress-track';
+        const fill = document.createElement('div');
+        fill.className = 'dlp-chunk-progress-fill';
+        fill.style.width = `${item.progress.pct}%`;
+        track.appendChild(fill);
+
+        const count = document.createElement('span');
+        count.className = 'dlp-chunk-progress-count';
+        count.textContent = `${item.progress.done}/${item.progress.total}`;
+        right.append(track, count);
+      }
+
+      if (item.action) {
+        const actBtn = document.createElement('button');
+        actBtn.type = 'button';
+        actBtn.className = 'dlp-sync-reset-btn';
+        actBtn.textContent = item.action.label;
+        actBtn.addEventListener('click', item.action.onClick);
+        right.appendChild(actBtn);
+      }
+
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'dlp-notice-dismiss';
+      dismissBtn.textContent = '×';
+      dismissBtn.title = '알림 닫기';
+      dismissBtn.setAttribute('aria-label', '알림 닫기');
+      dismissBtn.addEventListener('click', () => {
+        this._dismissNotice(item.key, item.signature);
+      });
+      right.appendChild(dismissBtn);
+
+      row.append(left, right);
+      frag.appendChild(row);
+    }
+
+    this._noticeStackEl.appendChild(frag);
+    this._noticeStackEl.classList.add('is-visible');
   }
 }

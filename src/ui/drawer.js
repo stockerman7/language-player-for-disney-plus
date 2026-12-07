@@ -119,8 +119,40 @@ function createSettingsIconSvg() {
   return svg;
 }
 
+function createChunkIconSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+
+  // Bold, legible speech-bubble with phrase-chunk highlight bars inside
+  const bubble = document.createElementNS(ns, 'path');
+  bubble.setAttribute(
+    'd',
+    'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-8Z'
+  );
+  const line1 = document.createElementNS(ns, 'line');
+  line1.setAttribute('x1', '8');
+  line1.setAttribute('y1', '8.2');
+  line1.setAttribute('x2', '16');
+  line1.setAttribute('y2', '8.2');
+
+  const line2 = document.createElementNS(ns, 'line');
+  line2.setAttribute('x1', '8');
+  line2.setAttribute('y1', '11.8');
+  line2.setAttribute('x2', '13');
+  line2.setAttribute('y2', '11.8');
+
+  svg.append(bubble, line1, line2);
+  return svg;
+}
+
 export class FloatingTrigger {
-  constructor({ root, onClick }) {
+  constructor({ root, onClick, onToggleChunk }) {
     this._lastTriggerPos = '';
     this._lastSeenViewport = '';
     this._lockedViewport = '';
@@ -129,12 +161,16 @@ export class FloatingTrigger {
     this._settleUntil = Date.now() + RESIZE_SETTLE_MS;
     this._cachedBtn = null;
     this._hovered = false;
+    this._chunkEnabled = false;
     this._appliedOpacity = -1;
     this._appliedInteractive = false;
     this._lastPointerActivityAt = Date.now();
     this._syncRafId = 0;
     this._resizeObserver = null;
     this._destroyed = false;
+
+    this._stack = document.createElement('div');
+    this._stack.className = 'dlp-trigger-stack';
 
     this._trigger = document.createElement('button');
     this._trigger.type = 'button';
@@ -143,25 +179,44 @@ export class FloatingTrigger {
     this._trigger.setAttribute('aria-label', 'Language Player 사이드 패널 열기');
     this._trigger.appendChild(createSettingsIconSvg());
 
+    this._chunkTrigger = document.createElement('button');
+    this._chunkTrigger.type = 'button';
+    this._chunkTrigger.className = 'dlp-trigger dlp-chunk-trigger';
+    this._chunkTrigger.title = '청크 모드 OFF (클릭하여 켜기)';
+    this._chunkTrigger.setAttribute('aria-label', '청크 모드 토글');
+    this._chunkTrigger.setAttribute('aria-pressed', 'false');
+    this._chunkTrigger.appendChild(createChunkIconSvg());
+
+    const chunkDot = document.createElement('span');
+    chunkDot.className = 'dlp-chunk-trigger-dot';
+    chunkDot.setAttribute('aria-hidden', 'true');
+    this._chunkTrigger.appendChild(chunkDot);
+
+    this._stack.append(this._trigger, this._chunkTrigger);
+
     for (const ev of ISOLATED_EVENTS) {
-      this._trigger.addEventListener(ev, (e) => {
+      this._stack.addEventListener(ev, (e) => {
         e.stopPropagation();
       });
     }
 
-    this._trigger.addEventListener('pointerenter', () => {
+    this._stack.addEventListener('pointerenter', () => {
       this._hovered = true;
       this._lastPointerActivityAt = Date.now();
       this._applyVisualOpacity(1, true);
     });
 
-    this._trigger.addEventListener('pointerleave', () => {
+    this._stack.addEventListener('pointerleave', () => {
       this._hovered = false;
       this._syncOnceAndSchedule();
     });
 
     this._trigger.addEventListener('click', () => {
       if (onClick) onClick();
+    });
+
+    this._chunkTrigger.addEventListener('click', () => {
+      if (onToggleChunk) onToggleChunk(!this._chunkEnabled);
     });
 
     this._onUserActivity = () => {
@@ -182,21 +237,35 @@ export class FloatingTrigger {
       this._resizeObserver.observe(document.documentElement);
     }
 
-    root.appendChild(this._trigger);
+    root.appendChild(this._stack);
     this.updateTriggerPosition({ force: true });
+  }
+
+  setChunkEnabled(enabled) {
+    const next = Boolean(enabled);
+    if (next === this._chunkEnabled) return;
+    this._chunkEnabled = next;
+    this._chunkTrigger.classList.toggle('is-active', next);
+    this._chunkTrigger.setAttribute('aria-pressed', String(next));
+    this._chunkTrigger.title = next
+      ? '청크 모드 ON (클릭하여 끄기)'
+      : '청크 모드 OFF (클릭하여 켜기)';
   }
 
   _applyVisualOpacity(opacity, interactive) {
     const clamped = Math.max(0, Math.min(1, Math.round(opacity * 1000) / 1000));
     if (Math.abs(clamped - this._appliedOpacity) >= 0.005) {
       this._appliedOpacity = clamped;
-      this._trigger.style.opacity = String(clamped);
+      this._stack.style.opacity = String(clamped);
     }
     const nextInteractive = Boolean(interactive);
     if (nextInteractive !== this._appliedInteractive) {
       this._appliedInteractive = nextInteractive;
+      this._stack.style.pointerEvents = nextInteractive ? 'auto' : 'none';
       this._trigger.style.pointerEvents = nextInteractive ? 'auto' : 'none';
+      this._chunkTrigger.style.pointerEvents = nextInteractive ? 'auto' : 'none';
       this._trigger.classList.toggle('is-controls-visible', nextInteractive);
+      this._chunkTrigger.classList.toggle('is-controls-visible', nextInteractive);
     }
   }
 
@@ -241,8 +310,8 @@ export class FloatingTrigger {
         const defaultTop = 76;
         const defaultRight = 28;
         this._lastTriggerPos = `${defaultTop}:${defaultRight}`;
-        this._trigger.style.top = `${defaultTop}px`;
-        this._trigger.style.right = `${defaultRight}px`;
+        this._stack.style.top = `${defaultTop}px`;
+        this._stack.style.right = `${defaultRight}px`;
       }
       this._stablePosKey = '';
       this._stablePosFrames = 0;
@@ -256,8 +325,8 @@ export class FloatingTrigger {
     const posKey = `${topPx}:${rightPx}`;
     if (posKey !== this._lastTriggerPos) {
       this._lastTriggerPos = posKey;
-      this._trigger.style.top = `${topPx}px`;
-      this._trigger.style.right = `${rightPx}px`;
+      this._stack.style.top = `${topPx}px`;
+      this._stack.style.right = `${rightPx}px`;
     }
 
     // Only lock after the post-resize settle window AND 2 consecutive fully-opaque identical frames

@@ -47,8 +47,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 12px 10px;
+  gap: 6px;
+  padding: 9px 10px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
   flex-shrink: 0;
@@ -57,26 +57,32 @@ html, body {
 .dlp-header-controls {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
 .dlp-header-divider {
   width: 1px;
-  height: 16px;
+  height: 15px;
   background: var(--border-strong);
 }
 
 .dlp-drawer-brand {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12.5px;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
   min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
+}
+
+.dlp-drawer-brand > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dlp-brand-dot {
@@ -98,7 +104,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  padding: 8px 12px;
+  padding: 5px 10px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -214,6 +220,46 @@ html, body {
   overflow: hidden;
 }
 
+/* Soft feathered top & bottom blur/fade edges where subtitles enter and exit */
+.dlp-sub-body::before,
+.dlp-sub-body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 8px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.dlp-sub-body::before {
+  top: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(17, 19, 21, 0.88) 0%,
+    rgba(17, 19, 21, 0.42) 52%,
+    rgba(17, 19, 21, 0) 100%
+  );
+  backdrop-filter: blur(1.2px);
+  -webkit-backdrop-filter: blur(1.2px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%);
+}
+
+.dlp-sub-body::after {
+  bottom: 0;
+  background: linear-gradient(
+    to top,
+    rgba(17, 19, 21, 0.88) 0%,
+    rgba(17, 19, 21, 0.42) 52%,
+    rgba(17, 19, 21, 0) 100%
+  );
+  backdrop-filter: blur(1.2px);
+  -webkit-backdrop-filter: blur(1.2px);
+  mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 100%);
+}
+
 .dlp-find-bar {
   display: none;
   position: absolute;
@@ -323,8 +369,8 @@ html, body {
 .dlp-sub-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
+  gap: 5px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-base);
   flex-shrink: 0;
@@ -392,15 +438,15 @@ html, body {
 .dlp-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 550;
   color: var(--text-secondary);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  padding: 4px 8px;
-  border-radius: 8px;
-  max-width: 175px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  min-width: 0;
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -410,14 +456,15 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
-  padding: 4px 8px;
-  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
@@ -432,6 +479,17 @@ html, body {
   color: var(--accent-bright);
   background: var(--accent-soft);
   border-color: var(--accent-border);
+}
+
+.dlp-ai-delta-badge.is-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.dlp-ai-delta-badge.is-error:hover {
+  background: rgba(248, 113, 113, 0.22);
+  border-color: var(--danger);
 }
 
 .dlp-ai-error-bar {
@@ -540,7 +598,7 @@ html, body {
 }
 
 .dlp-cue-list {
-  padding: 8px 12px 24px;
+  padding: 14px 12px 24px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -752,7 +810,7 @@ html, body {
 
 /* ============ [Settings] & [Hotkeys] Cards ============ */
 .dlp-style-subtabs {
-  padding: 10px 12px 0;
+  padding: 7px 12px 0;
   flex-shrink: 0;
 }
 
@@ -761,7 +819,7 @@ html, body {
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
 }
@@ -1164,16 +1222,27 @@ html, body {
 
 .dlp-tip-box {
   font-size: 11.5px;
-  line-height: 1.55;
+  line-height: 1.58;
   color: var(--text-secondary);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 11px 12px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dlp-tip-p {
+  margin: 0;
 }
 
 .dlp-tip-box strong {
   color: var(--text-primary);
+}
+
+.dlp-tip-box .dlp-tip-warn strong {
+  color: var(--warn);
 }
 
 /* ============ [API] Tab ============ */
@@ -1266,5 +1335,158 @@ html, body {
   border-radius: 8px;
   padding: 8px 10px;
   font-variant-numeric: tabular-nums;
+}
+
+.dlp-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dlp-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dlp-checkbox-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dlp-checkbox-title {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.dlp-notice-stack {
+  display: none;
+  flex-direction: column;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border);
+  max-height: 124px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  flex-shrink: 0;
+}
+
+.dlp-notice-stack.is-visible {
+  display: flex;
+}
+
+.dlp-notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-top: 1px solid rgba(42, 47, 54, 0.65);
+  background: transparent;
+  font-size: 12px;
+}
+
+.dlp-notice-row:first-child {
+  border-top: none;
+}
+
+.dlp-notice-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dlp-notice-text {
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlp-notice-row.is-progress .dlp-notice-text {
+  color: var(--accent-bright);
+}
+
+.dlp-notice-row.is-warn .dlp-notice-text {
+  color: var(--warn);
+}
+
+.dlp-notice-row.is-error .dlp-notice-text {
+  color: var(--danger);
+}
+
+.dlp-status-dot.is-error {
+  background: var(--danger);
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.55);
+}
+
+.dlp-notice-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dlp-chunk-progress-track {
+  width: 58px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.dlp-chunk-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  transition: width 180ms ease;
+}
+
+.dlp-chunk-progress-count {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.dlp-notice-dismiss {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.dlp-notice-dismiss:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 

@@ -4,7 +4,7 @@
     "description": "Extension name shown in Chrome and English Chrome Web Store."
   },
   "extDescription": {
-    "message": "Dual custom subtitles, side panel transcript, bookmarks & AI sync for Disney+ language study, learning, and shadowing.",
+    "message": "Dual subtitles, interactive chunk lookup, side panel transcript, bookmarks & AI sync for Disney+ language study & shadowing.",
     "description": "Short summary (<=132 chars) for Chrome Web Store."
   },
   "actionTitle": {

@@ -3,10 +3,16 @@
 // and state-locked tabCapture + Offscreen AI Auto-Sync orchestration.
 
 import { computeAiSyncOffsets, selectCandidateCues } from '../core/ai-sync.js';
-import { analyzeAudioForSync, testGeminiConnection } from './gemini-client.js';
+import {
+  analyzeAudioForSync,
+  analyzeChunkBatch,
+  lookupWordMeaning,
+  testGeminiConnection,
+} from './gemini-client.js';
 
 const STORAGE_KEY = 'dlp_settings_v1';
 const AI_JOB_LOCK_KEY = 'dlp_ai_sync_job_state';
+const CHUNK_SEARCH_TAB_KEY = 'dlp_chunk_search_tab_id';
 const COMMAND_TOGGLE = 'toggle-extension';
 const COMMAND_TOGGLE_PANEL = 'toggle-side-panel';
 const COMMAND_RUN_AI_SYNC = 'run-ai-sync';
@@ -15,6 +21,92 @@ const SIDEPANEL_PATH = 'src/sidepanel/sidepanel.html';
 const OFFSCREEN_PATH = 'src/offscreen/offscreen.html';
 const CAPTURE_DURATION_MS = 8500;
 const offscreenExactStartTimes = new Map(); // tabId -> Promise<number|null>
+const chunkAbortControllers = new Map(); // tabId -> Set<AbortController>
+
+function abortChunkControllersForTab(tabId) {
+  const set = chunkAbortControllers.get(tabId);
+  if (!set) return;
+  for (const ctrl of set) {
+    try {
+      ctrl.abort();
+    } catch {
+      // Ignore
+    }
+  }
+  set.clear();
+  chunkAbortControllers.delete(tabId);
+}
+
+async function openChunkSearchTab({ url, searchTabMode = 'reuse', sourceTab = null }) {
+  const safeUrl = typeof url === 'string' && /^https:\/\/www\.google\.com\/search\?/i.test(url)
+    ? url
+    : '';
+  if (!safeUrl) {
+    return { ok: false, error: '유효하지 않은 검색 URL입니다.' };
+  }
+
+  let anchorTab = sourceTab && typeof sourceTab.id === 'number' ? sourceTab : null;
+  if (!anchorTab) {
+    try {
+      const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (activeTab && typeof activeTab.id === 'number') {
+        anchorTab = activeTab;
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (searchTabMode === 'reuse') {
+    try {
+      const stored = await chrome.storage.session.get(CHUNK_SEARCH_TAB_KEY);
+      const savedTabId = stored ? stored[CHUNK_SEARCH_TAB_KEY] : null;
+      if (typeof savedTabId === 'number') {
+        try {
+          const existing = await chrome.tabs.get(savedTabId);
+          if (existing && typeof existing.id === 'number') {
+            await chrome.tabs.update(existing.id, { url: safeUrl, active: true });
+            if (typeof existing.windowId === 'number') {
+              await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+            }
+            return { ok: true, reused: true, tabId: existing.id };
+          }
+        } catch {
+          // Previously saved search tab was closed — fall through to create a fresh one
+          await chrome.storage.session.remove(CHUNK_SEARCH_TAB_KEY).catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore session storage errors and create new tab
+    }
+  }
+
+  const createProps = { url: safeUrl, active: true };
+  if (anchorTab) {
+    if (typeof anchorTab.windowId === 'number') {
+      createProps.windowId = anchorTab.windowId;
+    }
+    if (typeof anchorTab.index === 'number' && anchorTab.index >= 0) {
+      createProps.index = anchorTab.index + 1;
+    }
+    if (typeof anchorTab.id === 'number') {
+      createProps.openerTabId = anchorTab.id;
+    }
+  }
+
+  let created;
+  try {
+    created = await chrome.tabs.create(createProps);
+  } catch {
+    created = await chrome.tabs.create({ url: safeUrl, active: true });
+  }
+
+  if (searchTabMode === 'reuse' && created && typeof created.id === 'number') {
+    await chrome.storage.session.set({ [CHUNK_SEARCH_TAB_KEY]: created.id }).catch(() => {});
+  }
+
+  return { ok: true, reused: false, tabId: created?.id ?? null };
+}
 
 function isDisneyUrl(url) {
   return typeof url === 'string' && /^https:\/\/([^/]+\.)?disneyplus\.com\//i.test(url);
@@ -87,11 +179,11 @@ async function syncActionBadge(enabled) {
   try {
     if (enabled) {
       await chrome.action.setBadgeText({ text: '' });
-      await chrome.action.setTitle({ title: 'My Disney+ Language Player: ON (클릭하여 끄기)' });
+      await chrome.action.setTitle({ title: 'Language Player for Disney+: ON (클릭하여 끄기)' });
     } else {
       await chrome.action.setBadgeText({ text: 'OFF' });
       await chrome.action.setBadgeBackgroundColor({ color: '#374151' });
-      await chrome.action.setTitle({ title: 'My Disney+ Language Player: OFF (클릭하여 켜기)' });
+      await chrome.action.setTitle({ title: 'Language Player for Disney+: OFF (클릭하여 켜기)' });
     }
   } catch {
     // Ignore transient badge update errors
@@ -599,6 +691,108 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } finally {
         await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' });
       }
+    })();
+    return true;
+  }
+
+  if (message.type === 'DLP_CHUNK_ABORT_ALL') {
+    const tabId = sender && sender.tab ? sender.tab.id : message.tabId;
+    if (typeof tabId === 'number') {
+      abortChunkControllersForTab(tabId);
+    }
+    sendResponse({ ok: true });
+    return;
+  }
+
+  if (message.type === 'DLP_CHUNK_ANALYZE_BATCH') {
+    const tabId = sender && sender.tab ? sender.tab.id : message.tabId;
+    const cues = Array.isArray(message.cues) ? message.cues : [];
+    const controller = new AbortController();
+
+    if (typeof tabId === 'number') {
+      let set = chunkAbortControllers.get(tabId);
+      if (!set) {
+        set = new Set();
+        chunkAbortControllers.set(tabId, set);
+      }
+      set.add(controller);
+    }
+
+    (async () => {
+      try {
+        const settings = await readSettings();
+        const chunkCfg = settings.chunkApi || {};
+        const apiKey = String(chunkCfg.apiKey || '').trim();
+        const model = String(chunkCfg.model || 'gemini-3.5-flash-lite');
+
+        if (!apiKey) {
+          sendResponse({ ok: false, noApiKey: true, error: '청크 API 키가 미입력 상태입니다.' });
+          return;
+        }
+
+        const res = await analyzeChunkBatch({
+          apiKey,
+          model,
+          cues,
+          signal: controller.signal,
+        });
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: `청크 배치 분석 오류: ${String(err && err.message ? err.message : err)}`,
+        });
+      } finally {
+        if (typeof tabId === 'number') {
+          const set = chunkAbortControllers.get(tabId);
+          if (set) {
+            set.delete(controller);
+            if (set.size === 0) chunkAbortControllers.delete(tabId);
+          }
+        }
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'DLP_CHUNK_LOOKUP_WORD') {
+    (async () => {
+      try {
+        const settings = await readSettings();
+        const chunkCfg = settings.chunkApi || {};
+        const apiKey = String(chunkCfg.apiKey || '').trim();
+        const model = String(chunkCfg.model || 'gemini-3.5-flash-lite');
+        if (!apiKey) {
+          sendResponse({ ok: false, noApiKey: true });
+          return;
+        }
+        const res = await lookupWordMeaning({
+          apiKey,
+          model,
+          word: message.word,
+          sentence: message.sentence || '',
+        });
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'DLP_CHUNK_OPEN_SEARCH_TAB') {
+    (async () => {
+      const settings = await readSettings();
+      const mode = message.searchTabMode || settings.chunkApi?.searchTabMode || 'reuse';
+      const res = await openChunkSearchTab({
+        url: message.url,
+        searchTabMode: mode,
+        sourceTab: sender && sender.tab ? sender.tab : null,
+      });
+      sendResponse(res);
     })();
     return true;
   }

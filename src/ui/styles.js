@@ -43,18 +43,31 @@ export function getStyles() {
       display: block;
     }
 
+    .dlp-root.is-disabled .dlp-trigger-stack,
     .dlp-root.is-disabled .dlp-trigger,
     .dlp-root.is-disabled .dlp-drawer,
-    .dlp-root.is-disabled .dlp-overlay-container {
+    .dlp-root.is-disabled .dlp-overlay-container,
+    .dlp-root.is-disabled .dlp-chunk-popup {
       display: none !important;
     }
 
-    /* ============ Top-right Minimal Floating Settings Button ============ */
+    /* ============ Top-right Minimal Floating Button Stack (Settings + Chunk) ============ */
     /* Matches Disney+ native minimize button (button.mini-player-enter-icon): borderless, transparent, crisp #f0f3f5 */
-    .dlp-trigger {
+    .dlp-trigger-stack {
       position: fixed;
       top: 72px;
       right: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 30;
+    }
+
+    .dlp-trigger {
+      position: relative;
       width: 36px;
       height: 36px;
       border-radius: 8px;
@@ -66,10 +79,8 @@ export function getStyles() {
       justify-content: center;
       cursor: pointer;
       pointer-events: none;
-      opacity: 0;
       filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.7));
-      transition: transform 160ms ease, color 160ms ease;
-      z-index: 30;
+      transition: transform 160ms ease, color 160ms ease, filter 160ms ease;
       padding: 0;
     }
 
@@ -80,8 +91,30 @@ export function getStyles() {
       outline: none;
     }
 
-    .dlp-trigger.is-open {
+    .dlp-trigger.is-open,
+    .dlp-chunk-trigger.is-active {
       color: var(--accent-bright);
+      filter: drop-shadow(0 1px 6px rgba(45, 212, 191, 0.55));
+    }
+
+    .dlp-chunk-trigger-dot {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--accent-bright);
+      box-shadow: 0 0 8px rgba(45, 212, 191, 0.95);
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 150ms ease, transform 150ms ease;
+      pointer-events: none;
+    }
+
+    .dlp-chunk-trigger.is-active .dlp-chunk-trigger-dot {
+      opacity: 1;
+      transform: scale(1);
     }
 
     .dlp-trigger svg {
@@ -208,6 +241,228 @@ export function getStyles() {
     .dlp-sub-text.is-multi {
       white-space: pre-wrap;
       max-width: 82vw;
+    }
+
+    /* ============ Chunk Mode Interactive Subtitle Tokens & Hover Popup ============ */
+    .dlp-sub-layer.is-chunk-interactive {
+      pointer-events: auto;
+      z-index: 20;
+    }
+
+    /* Invisible expanded hover cushion around the primary subtitle (zero layout/overlap shift) */
+    .dlp-sub-layer.is-chunk-interactive::after {
+      content: "";
+      position: absolute;
+      inset: -20px -36px;
+      z-index: -1;
+      pointer-events: auto;
+      background: transparent;
+    }
+
+    .dlp-sub-layer.is-chunk-interactive .dlp-sub-text {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .dlp-sub-token {
+      display: inline;
+      border-radius: 3px;
+      padding: 0;
+      transition: background-color 110ms ease, text-decoration-color 110ms ease, color 110ms ease;
+    }
+
+    .dlp-sub-token.is-chunk-member {
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-decoration-color: rgba(45, 212, 191, 0.6);
+      text-underline-offset: 5px;
+      text-decoration-thickness: 2.2px;
+    }
+
+    .dlp-sub-token.is-hover-active {
+      background: rgba(20, 184, 166, 0.28);
+      border-radius: 2px;
+      text-decoration: underline;
+      text-decoration-style: solid;
+      text-decoration-color: #2dd4bf;
+      text-underline-offset: 5px;
+      text-decoration-thickness: 2.5px;
+      color: #ffffff;
+    }
+
+    .dlp-sub-noise {
+      opacity: 0.85;
+    }
+
+    .dlp-chunk-popup {
+      position: fixed;
+      z-index: 45;
+      display: none;
+      flex-direction: column;
+      align-items: stretch;
+      pointer-events: auto;
+      max-width: min(340px, calc(100vw - 24px));
+      min-width: 210px;
+      user-select: none;
+    }
+
+    .dlp-chunk-popup.is-visible {
+      display: flex;
+    }
+
+    .dlp-chunk-popup.is-below {
+      flex-direction: column-reverse;
+    }
+
+    /* Speech-bubble SVG pointer tail fused cleanly to the card edge and centered on hovered chunk */
+    .dlp-chunk-popup-tail {
+      position: absolute;
+      left: var(--dlp-caret-x, 50%);
+      bottom: 5px;
+      width: 18px;
+      height: 10px;
+      transform: translateX(-50%);
+      z-index: 2;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+    }
+
+    .dlp-chunk-popup-tail svg {
+      display: block;
+      width: 18px;
+      height: 10px;
+    }
+
+    .dlp-chunk-popup.is-below .dlp-chunk-popup-tail {
+      bottom: auto;
+      top: 5px;
+      transform: translateX(-50%) rotate(180deg);
+      filter: drop-shadow(0 -3px 5px rgba(0, 0, 0, 0.35));
+    }
+
+    /* Transparent Hover Bridge preventing flicker when moving pointer from subtitle to popup */
+    .dlp-chunk-popup-bridge {
+      height: 14px;
+      width: 100%;
+      background: transparent;
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+
+    .dlp-chunk-popup-card {
+      position: relative;
+      z-index: 1;
+      background: rgba(17, 20, 24, 0.96);
+      border: 1px solid rgba(45, 212, 191, 0.5);
+      border-radius: 12px;
+      padding: 10px 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dlp-chunk-header {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .dlp-chunk-base {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent-bright);
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .dlp-chunk-meaning {
+      font-size: 12px;
+      line-height: 1.4;
+      color: #d1d5db;
+    }
+
+    .dlp-chunk-meaning.is-loading {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .dlp-chunk-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .dlp-chunk-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .dlp-chunk-row.is-primary {
+      background: rgba(20, 184, 166, 0.12);
+    }
+
+    .dlp-chunk-row-term {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .dlp-chunk-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .dlp-chunk-action-btn {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(32, 36, 43, 0.9);
+      color: #e5e7eb;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .dlp-chunk-action-btn.dlp-chunk-action-icon-only {
+      width: 26px;
+      padding: 0;
+    }
+
+    .dlp-chunk-action-btn:hover {
+      background: rgba(20, 184, 166, 0.25);
+      border-color: var(--accent-bright);
+      color: var(--accent-bright);
+    }
+
+    .dlp-chunk-action-btn svg {
+      width: 13px;
+      height: 13px;
+      display: block;
+      flex-shrink: 0;
     }
 
     /* ============ Right Slide-in Drawer ============ */

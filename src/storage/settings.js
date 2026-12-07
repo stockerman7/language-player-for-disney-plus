@@ -73,9 +73,42 @@ export const DEFAULT_AI_SYNC = {
   modelExplicitlyChosen: false,
 };
 
+export const CHUNK_MODELS = [
+  {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite (기본 · 초고속·초저비용)',
+    description: '영어 자막 청크·구동사 배치 분석에 최적화된 최신 초경량 모델',
+  },
+  {
+    id: 'gemini-3.1-flash-lite',
+    label: 'Gemini 3.1 Flash-Lite (초경량 고빈도)',
+    description: '대량 자막 연속 배치 처리에 적합한 경량 모델',
+  },
+  {
+    id: 'gemini-3.6-flash',
+    label: 'Gemini 3.6 Flash (고정밀 균형형)',
+    description: '복잡한 구어체·관용 표현을 더욱 정교하게 추출',
+  },
+  {
+    id: 'gemini-2.5-flash-lite',
+    label: 'Gemini 2.5 Flash-Lite (호환 경량형)',
+    description: '기존 2.5 계열 경량 텍스트 분석 모델',
+  },
+];
+
+export const DEFAULT_CHUNK_API = {
+  provider: 'gemini',
+  model: 'gemini-3.5-flash-lite',
+  apiKey: '',
+  autoPreprocess: true,
+  searchTabMode: 'reuse', // 'reuse' | 'new'
+};
+
 export const DEFAULT_SETTINGS = {
   enabled: true,
+  chunkEnabled: false,
   aiSync: { ...DEFAULT_AI_SYNC },
+  chunkApi: { ...DEFAULT_CHUNK_API },
   primary: {
     hidden: false,
     language: '', // '' = auto (English preferred, else first non-forced track)
@@ -221,6 +254,24 @@ function sanitizeAiSync(raw) {
   };
 }
 
+function sanitizeChunkApi(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const validIds = new Set(CHUNK_MODELS.map((m) => m.id));
+  const model = typeof src.model === 'string' && validIds.has(src.model)
+    ? src.model
+    : DEFAULT_CHUNK_API.model;
+  return {
+    provider: 'gemini',
+    model,
+    apiKey: typeof src.apiKey === 'string' ? src.apiKey.trim() : '',
+    autoPreprocess:
+      typeof src.autoPreprocess === 'boolean'
+        ? src.autoPreprocess
+        : DEFAULT_CHUNK_API.autoPreprocess,
+    searchTabMode: src.searchTabMode === 'new' ? 'new' : 'reuse',
+  };
+}
+
 export function sanitizeSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const hk = src.hotkeys && typeof src.hotkeys === 'object' ? src.hotkeys : {};
@@ -230,7 +281,10 @@ export function sanitizeSettings(raw) {
   }
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_SETTINGS.enabled,
+    chunkEnabled:
+      typeof src.chunkEnabled === 'boolean' ? src.chunkEnabled : DEFAULT_SETTINGS.chunkEnabled,
     aiSync: sanitizeAiSync(src.aiSync),
+    chunkApi: sanitizeChunkApi(src.chunkApi),
     primary: sanitizeTrackSettings(src.primary, DEFAULT_SETTINGS.primary),
     secondary: sanitizeTrackSettings(src.secondary, DEFAULT_SETTINGS.secondary),
     showSecondaryInList:
@@ -320,6 +374,19 @@ export class SettingsStore {
       ...this._state,
       aiSync: {
         ...this._state.aiSync,
+        ...patch,
+      },
+    });
+    this._notify();
+    await this._persist();
+    return this._state;
+  }
+
+  async updateChunkApi(patch) {
+    this._state = sanitizeSettings({
+      ...this._state,
+      chunkApi: {
+        ...this._state.chunkApi,
         ...patch,
       },
     });
