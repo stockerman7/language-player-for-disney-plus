@@ -3,6 +3,7 @@
 // Designed to be UI-independent so it can also be reused in the [자막] tab later.
 
 import { buildGoogleSearchUrl } from '../core/chunk-engine.js';
+import { t } from '../core/i18n.js';
 
 const ISOLATED_EVENTS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'wheel', 'contextmenu'];
 const VIEWPORT_MARGIN_PX = 12;
@@ -98,7 +99,7 @@ export class ChunkHoverPopup {
     this._el = document.createElement('div');
     this._el.className = 'dlp-chunk-popup';
     this._el.setAttribute('role', 'dialog');
-    this._el.setAttribute('aria-label', '청크 뜻 및 검색 팝업');
+    this._el.setAttribute('aria-label', t('chunkPopupAria', undefined, 'Chunk meaning and lookup popup'));
 
     this._bridge = document.createElement('div');
     this._bridge.className = 'dlp-chunk-popup-bridge';
@@ -155,8 +156,8 @@ export class ChunkHoverPopup {
     const meansBtn = document.createElement('button');
     meansBtn.type = 'button';
     meansBtn.className = 'dlp-chunk-action-btn';
-    meansBtn.title = `Google 영문 뜻 검색: "${term} means"`;
-    meansBtn.setAttribute('aria-label', `${term} 영문 뜻 검색`);
+    meansBtn.title = t('chunkMeansTitle', [term], 'Google English meaning search: "$1 means"');
+    meansBtn.setAttribute('aria-label', t('chunkMeansAria', [term], 'Search English meaning for $1'));
     meansBtn.appendChild(createMeansIconSvg());
     const meansLbl = document.createElement('span');
     meansLbl.textContent = 'means';
@@ -173,8 +174,8 @@ export class ChunkHoverPopup {
     const imgBtn = document.createElement('button');
     imgBtn.type = 'button';
     imgBtn.className = 'dlp-chunk-action-btn dlp-chunk-action-icon-only';
-    imgBtn.title = `Google 영문 이미지 검색: "${term}"`;
-    imgBtn.setAttribute('aria-label', `${term} 영문 이미지 검색`);
+    imgBtn.title = t('chunkImageTitle', [term], 'Google Image search: "$1"');
+    imgBtn.setAttribute('aria-label', t('chunkImageAria', [term], 'Search Google Images for $1'));
     imgBtn.appendChild(createImageIconSvg());
     imgBtn.addEventListener('click', (e) => {
       e.preventDefault();

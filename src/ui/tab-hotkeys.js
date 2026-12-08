@@ -2,50 +2,51 @@
 // with event.code recording, duplicate conflict prevention across all 7 keys, and reset.
 
 import { DEFAULT_HOTKEYS, formatKeyCode } from '../storage/settings.js';
+import { t } from '../core/i18n.js';
 
-const ACTION_GROUPS = [
-  {
-    heading: '자막 탐색',
-    items: [
-      { key: 'previous', label: '이전 자막' },
-      { key: 'repeat', label: '자막 반복' },
-      { key: 'next', label: '다음 자막' },
-    ],
-  },
-  {
-    heading: '자막 북마크',
-    items: [
-      { key: 'toggleBookmark', label: '현재 자막 북마크 추가/해제' },
-      { key: 'toggleBookmarkFilter', label: '북마크 필터 On/Off' },
-    ],
-  },
-  {
-    heading: '자막 가리기',
-    items: [
-      { key: 'togglePrimaryHide', label: '주 자막 가리기 On/Off' },
-      { key: 'toggleSecondaryHide', label: '보조 자막 가리기 On/Off' },
-    ],
-  },
-  {
-    heading: '자막 위치 이동',
-    items: [
-      { key: 'moveSubtitlesUp', label: '자막 위치 위로 (+2%)' },
-      { key: 'moveSubtitlesDown', label: '자막 위치 아래로 (-2%)' },
-    ],
-  },
-  {
-    heading: '전체 자막 싱크 이동',
-    items: [
-      { key: 'syncBack01', label: '싱크 -0.1초 (앞당기기)' },
-      { key: 'syncForward01', label: '싱크 +0.1초 (늦추기)' },
-      { key: 'syncBack001', label: '싱크 -0.01초 (미세 앞당기기)' },
-      { key: 'syncForward001', label: '싱크 +0.01초 (미세 늦추기)' },
-      { key: 'syncReset', label: '싱크 초기화 (원본 복원)' },
-    ],
-  },
-];
-
-const ALL_ACTIONS = ACTION_GROUPS.flatMap((g) => g.items);
+function getActionGroups() {
+  return [
+    {
+      heading: t('hkGroupNav', undefined, 'Subtitle Navigation'),
+      items: [
+        { key: 'previous', label: t('hkPrev', undefined, 'Previous subtitle') },
+        { key: 'repeat', label: t('hkRepeat', undefined, 'Repeat subtitle') },
+        { key: 'next', label: t('hkNext', undefined, 'Next subtitle') },
+      ],
+    },
+    {
+      heading: t('hkGroupBookmark', undefined, 'Bookmarks'),
+      items: [
+        { key: 'toggleBookmark', label: t('hkToggleBookmark', undefined, 'Bookmark current subtitle') },
+        { key: 'toggleBookmarkFilter', label: t('hkToggleBookmarkFilter', undefined, 'Bookmark filter On/Off') },
+      ],
+    },
+    {
+      heading: t('hkGroupHide', undefined, 'Hide Subtitles'),
+      items: [
+        { key: 'togglePrimaryHide', label: t('hkHidePrimary', undefined, 'Hide primary subtitle On/Off') },
+        { key: 'toggleSecondaryHide', label: t('hkHideSecondary', undefined, 'Hide secondary subtitle On/Off') },
+      ],
+    },
+    {
+      heading: t('hkGroupPos', undefined, 'Subtitle Position'),
+      items: [
+        { key: 'moveSubtitlesUp', label: t('hkMoveUp', undefined, 'Move subtitles up (+2%)') },
+        { key: 'moveSubtitlesDown', label: t('hkMoveDown', undefined, 'Move subtitles down (-2%)') },
+      ],
+    },
+    {
+      heading: t('hkGroupSync', undefined, 'Subtitle Sync'),
+      items: [
+        { key: 'syncBack01', label: t('hkSyncBack01', undefined, 'Sync -0.1s (earlier)') },
+        { key: 'syncForward01', label: t('hkSyncFwd01', undefined, 'Sync +0.1s (later)') },
+        { key: 'syncBack001', label: t('hkSyncBack001', undefined, 'Sync -0.01s (fine earlier)') },
+        { key: 'syncForward001', label: t('hkSyncFwd001', undefined, 'Sync +0.01s (fine later)') },
+        { key: 'syncReset', label: t('hkSyncReset', undefined, 'Reset sync (original)') },
+      ],
+    },
+  ];
+}
 
 const IGNORED_MODIFIER_CODES = new Set([
   'ShiftLeft',
@@ -69,6 +70,8 @@ export class HotkeysTab {
 
     this._recordingAction = null;
     this._currentHotkeys = DEFAULT_HOTKEYS;
+    this._actionGroups = getActionGroups();
+    this._allActions = this._actionGroups.flatMap((g) => g.items);
     this._cards = {};
     this._boundRecordKeyDown = this._onRecordKeyDown.bind(this);
 
@@ -82,7 +85,7 @@ export class HotkeysTab {
     const list = document.createElement('div');
     list.className = 'dlp-section-list';
 
-    for (const group of ACTION_GROUPS) {
+    for (const group of this._actionGroups) {
       const heading = document.createElement('div');
       heading.className = 'dlp-section-heading';
       heading.textContent = group.heading;
@@ -97,14 +100,22 @@ export class HotkeysTab {
 
     const tip = document.createElement('div');
     tip.className = 'dlp-tip-box';
+
+    const p1 = document.createElement('p');
+    p1.className = 'dlp-tip-p';
     const strong = document.createElement('strong');
-    strong.textContent = 'IME 독립 입력: ';
-    const line1 = document.createTextNode('한글/영문 입력 상태와 무관하게 물리 키(');
+    strong.textContent = t('hkTipTitle', undefined, 'IME-Independent Keys: ');
+    const line1 = document.createTextNode(t('hkTipLine1Pre', undefined, 'Shortcuts use physical key codes ('));
     const code1 = document.createElement('code');
     code1.textContent = 'event.code';
-    const line2 = document.createTextNode(') 기준으로 동작합니다.');
-    const br = document.createElement('br');
-    const line3 = document.createTextNode('활성화된 지정 단축키만 가로채며, ');
+    const line2 = document.createTextNode(t('hkTipLine1Post', undefined, ') regardless of keyboard input language.'));
+    p1.append(strong, line1, code1, line2);
+
+    const p2 = document.createElement('p');
+    p2.className = 'dlp-tip-p';
+    const line3 = document.createTextNode(
+      t('hkTipLine2Pre', undefined, 'Only enabled shortcuts are captured; Disney+ defaults such as ')
+    );
     const codeSpace = document.createElement('code');
     codeSpace.textContent = 'Space';
     const sep1 = document.createTextNode('·');
@@ -116,23 +127,10 @@ export class HotkeysTab {
     const sep3 = document.createTextNode('·');
     const codeM = document.createElement('code');
     codeM.textContent = 'M';
-    const line4 = document.createTextNode(' 등 Disney+ 기본 단축키는 그대로 유지됩니다.');
-    tip.append(
-      strong,
-      line1,
-      code1,
-      line2,
-      br,
-      line3,
-      codeSpace,
-      sep1,
-      codeArrows,
-      sep2,
-      codeF,
-      sep3,
-      codeM,
-      line4
-    );
+    const line4 = document.createTextNode(t('hkTipLine2Post', undefined, ' stay untouched.'));
+    p2.append(line3, codeSpace, sep1, codeArrows, sep2, codeF, sep3, codeM, line4);
+
+    tip.append(p1, p2);
     list.appendChild(tip);
 
     scroll.appendChild(list);
@@ -166,7 +164,7 @@ export class HotkeysTab {
     toggle.type = 'button';
     toggle.className = 'dlp-switch';
     toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-label', `${label} 단축키 활성화`);
+    toggle.setAttribute('aria-label', t('hkToggleAria', [label], 'Enable $1 shortcut'));
     toggle.addEventListener('click', () => {
       const next = toggle.getAttribute('aria-checked') !== 'true';
       this._onUpdateHotkey(key, { enabled: next });
@@ -183,7 +181,7 @@ export class HotkeysTab {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'dlp-btn';
-    editBtn.textContent = '수정';
+    editBtn.textContent = t('hkBtnEdit', undefined, 'Edit');
     editBtn.addEventListener('click', () => {
       if (this._recordingAction === key) {
         this.cancelRecording();
@@ -195,7 +193,7 @@ export class HotkeysTab {
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'dlp-btn';
-    resetBtn.textContent = '초기화';
+    resetBtn.textContent = t('btnReset', undefined, 'Reset');
     resetBtn.addEventListener('click', () => {
       this.cancelRecording();
       const defaultCode = DEFAULT_HOTKEYS[key].code;
@@ -203,7 +201,7 @@ export class HotkeysTab {
       if (conflict) {
         this._showError(
           key,
-          `기본 키(${formatKeyCode(defaultCode)})가 이미 '${conflict}'에 할당되어 있습니다.`
+          t('hkConflictDefault', [formatKeyCode(defaultCode), conflict], "Default key ($1) is already assigned to '$2'.")
         );
         return;
       }
@@ -218,7 +216,7 @@ export class HotkeysTab {
   }
 
   _findConflict(targetAction, code) {
-    for (const meta of ALL_ACTIONS) {
+    for (const meta of this._allActions) {
       if (meta.key === targetAction) continue;
       const entry = this._currentHotkeys[meta.key];
       if (entry && entry.code === code) {
@@ -237,7 +235,7 @@ export class HotkeysTab {
   }
 
   _clearErrors() {
-    for (const meta of ALL_ACTIONS) {
+    for (const meta of this._allActions) {
       const card = this._cards[meta.key];
       card.errorEl.textContent = '';
       card.errorEl.classList.remove('is-visible');
@@ -283,7 +281,7 @@ export class HotkeysTab {
     if (conflict) {
       this._showError(
         action,
-        `중복 할당 불가: '${formatKeyCode(code)}' (${code}) 키는 이미 '${conflict}'에 사용 중입니다.`
+        t('hkConflictUsed', [formatKeyCode(code), code, conflict], "Key conflict: '$1' ($2) is already used by '$3'.")
       );
       return;
     }
@@ -294,18 +292,20 @@ export class HotkeysTab {
   }
 
   _renderRecordingState() {
-    for (const meta of ALL_ACTIONS) {
+    for (const meta of this._allActions) {
       const card = this._cards[meta.key];
       const isRec = this._recordingAction === meta.key;
       card.root.classList.toggle('is-recording', isRec);
       card.editBtn.classList.toggle('is-active', isRec);
-      card.editBtn.textContent = isRec ? '입력 대기 (ESC 취소)' : '수정';
+      card.editBtn.textContent = isRec
+        ? t('hkBtnRecording', undefined, 'Press key (ESC)')
+        : t('hkBtnEdit', undefined, 'Edit');
     }
   }
 
   sync({ settings }) {
     this._currentHotkeys = settings.hotkeys;
-    for (const meta of ALL_ACTIONS) {
+    for (const meta of this._allActions) {
       const entry = settings.hotkeys[meta.key] || DEFAULT_HOTKEYS[meta.key];
       const card = this._cards[meta.key];
       card.badge.textContent = formatKeyCode(entry.code);

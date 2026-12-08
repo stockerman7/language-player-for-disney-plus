@@ -1,6 +1,8 @@
 // Shared Web Audio 16kHz mono WAV + 10ms (0.01s) RMS energy envelope recorder.
 // Used by both Side Panel (direct getDisplayMedia) and Offscreen Document (tabCapture).
 
+import { t } from './i18n.js';
+
 export const TARGET_SAMPLE_RATE = 16000;
 export const ENVELOPE_STEP_SEC = 0.01; // 10ms bins
 export const DEFAULT_CAPTURE_DURATION_MS = 8500;
@@ -178,7 +180,11 @@ export async function recordAudioStreamClip(
     if (audioTracks.length === 0) {
       return {
         ok: false,
-        error: "탭 오디오가 포함되지 않았습니다. 공유 창에서 '탭 오디오 공유'를 켠 상태로 선택해 주세요.",
+        error: t(
+          'errAudioNoTabTrack',
+          null,
+          "Tab audio was not shared. Please enable 'Share tab audio' in the prompt."
+        ),
       };
     }
 

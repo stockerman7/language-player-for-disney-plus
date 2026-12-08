@@ -26,6 +26,7 @@ store-assets/
 # Local working specs (excluded from repository)
 netflix_bookmarks_hotkeys_spec.md
 netflix_style_tabs_spec.md
+netflix_chunk_interaction_spec.md
 subtitle_bookmarks_spec.md
 disney_subtitle_seek_spec.md
 disney_chunk_interaction_spec.md

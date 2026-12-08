@@ -15,16 +15,12 @@ import {
   parseWordLookupResponse,
   WORD_LOOKUP_SCHEMA,
 } from '../core/chunk-engine.js';
+import { t } from '../core/i18n.js';
 
 const BASE_V1BETA = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const API_REVISION = '2026-05-20';
 const REQUEST_TIMEOUT_MS = 25000;
-const FALLBACK_AUDIO_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-4-hydrogen',
-];
+const TRANSCRIBE_FALLBACK_MODEL = 'gemini-3.6-flash';
 
 function formatApiError(status, bodyText) {
   let detail = '';
@@ -35,19 +31,20 @@ function formatApiError(status, bodyText) {
     detail = String(bodyText || '').slice(0, 140);
   }
 
+  const suffix = detail ? `: ${detail}` : '';
   if (status === 401 || status === 403) {
-    return `API 키 인증 실패 (${status})${detail ? `: ${detail}` : ''}`;
+    return t('errApiAuth', [status, suffix], 'API key authentication failed ($1)$2');
   }
   if (status === 400) {
-    return `요청 오류 (400)${detail ? `: ${detail}` : ''}`;
+    return t('errApiBadRequest', [suffix], 'Bad request (400)$1');
   }
   if (status === 404) {
-    return `선택한 모델을 찾을 수 없습니다 (${status})${detail ? `: ${detail}` : ''}`;
+    return t('errApiNotFound', [status, suffix], 'Selected model not found ($1)$2');
   }
   if (status === 429) {
-    return `요청 한도 초과 (429)${detail ? `: ${detail}` : ''}`;
+    return t('errApiRateLimit', [suffix], 'Rate limit exceeded (429)$1');
   }
-  return `Gemini API 오류 (${status})${detail ? `: ${detail}` : ''}`;
+  return t('errApiGeneric', [status, suffix], 'Gemini API error ($1)$2');
 }
 
 async function callInteractionsApi(
@@ -58,7 +55,7 @@ async function callInteractionsApi(
   externalSignal = null
 ) {
   if (externalSignal && externalSignal.aborted) {
-    return { ok: false, status: 0, aborted: true, error: '요청이 취소되었습니다.' };
+    return { ok: false, status: 0, aborted: true, error: t('errReqAborted', undefined, 'Request was cancelled.') };
   }
 
   const controller = new AbortController();
@@ -111,20 +108,22 @@ async function callInteractionsApi(
     clearTimeout(timer);
     if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
     if (externalSignal && externalSignal.aborted) {
-      return { ok: false, status: 0, aborted: true, error: '요청이 취소되었습니다.' };
+      return { ok: false, status: 0, aborted: true, error: t('errReqAborted', undefined, 'Request was cancelled.') };
     }
     if (err && err.name === 'AbortError') {
       return {
         ok: false,
         status: 0,
         aborted: !timedOut,
-        error: timedOut ? 'Gemini API 응답 시간이 초과되었습니다.' : '요청이 취소되었습니다.',
+        error: timedOut
+          ? t('errReqTimeout', undefined, 'Gemini API request timed out.')
+          : t('errReqAborted', undefined, 'Request was cancelled.'),
       };
     }
     return {
       ok: false,
       status: 0,
-      error: `네트워크 오류: ${String(err && err.message ? err.message : err)}`,
+      error: t('errNetwork', [String(err && err.message ? err.message : err)], 'Network error: $1'),
     };
   }
 }
@@ -132,7 +131,7 @@ async function callInteractionsApi(
 export async function testGeminiConnection({ apiKey, model }) {
   const trimmedKey = String(apiKey || '').trim();
   if (!trimmedKey) {
-    return { ok: false, error: 'Gemini API 키를 먼저 입력해 주세요.' };
+    return { ok: false, error: t('apiFeedbackEnterKey', undefined, 'Please enter your Gemini API key first.') };
   }
 
   const startedAt = Date.now();
@@ -173,7 +172,7 @@ export async function testGeminiConnection({ apiKey, model }) {
     }
   }
 
-  return lastRes || { ok: false, error: '연결 테스트에 실패했습니다.' };
+  return lastRes || { ok: false, error: t('apiFeedbackTestFail', undefined, 'Connection test failed.') };
 }
 
 function sliceUtf8Bytes(str, startIndex, endIndex) {
@@ -246,7 +245,7 @@ export async function analyzeAudioForSync({
 }) {
   const trimmedKey = String(apiKey || '').trim();
   if (!trimmedKey) {
-    return { ok: false, error: 'API 탭에서 Gemini API 키를 입력하고 저장해 주세요.' };
+    return { ok: false, error: t('errAiNeedKeyFirst', undefined, 'Please enter and save your Gemini API key in the API tab first.') };
   }
 
   let transcribeFallbackReason = '';
@@ -293,10 +292,10 @@ export async function analyzeAudioForSync({
   }
 
   const prompt = buildAlignmentPrompt(candidates, clipDurationSec);
+  // Prevent cross-model quota bleed: transcribe falls back to 1 multimodal model;
+  // an explicitly selected multimodal model calls ONLY that chosen model.
   const candidatesToTry =
-    model === 'gemini-3.5-transcribe'
-      ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen']
-      : [model, ...FALLBACK_AUDIO_MODELS.filter((m) => m !== model)];
+    model === 'gemini-3.5-transcribe' ? [TRANSCRIBE_FALLBACK_MODEL] : [model];
   let lastRes = null;
 
   for (let i = 0; i < candidatesToTry.length; i++) {
@@ -324,14 +323,17 @@ export async function analyzeAudioForSync({
     }
 
     lastRes = res;
-    // Automatically fail over to another cost-effective model only on transient 503/500 overload
     if (res.status !== 503 && res.status !== 500) {
       return res;
     }
-    await new Promise((r) => setTimeout(r, 400));
   }
 
-  return lastRes || { ok: false, error: 'Gemini 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해 주세요.' };
+  return (
+    lastRes || {
+      ok: false,
+      error: t('errServerBusy', undefined, 'Gemini servers are temporarily busy. Please try again shortly.'),
+    }
+  );
 }
 
 function abortableDelay(ms, signal) {
@@ -354,7 +356,8 @@ function abortableDelay(ms, signal) {
 
 /**
  * Analyze a batch of English subtitle cues for multi-word chunks using Gemini Interactions API.
- * Retries transient errors (429 / 5xx / timeout / network) with exponential backoff (1s -> 2s, max 2 retries).
+ * Retries transient errors (429 / 5xx / timeout / network) at most ONCE to prevent quota burn
+ * during server overload spikes (e.g., 503 high demand).
  */
 export async function analyzeChunkBatch({
   apiKey,
@@ -364,20 +367,20 @@ export async function analyzeChunkBatch({
 }) {
   const trimmedKey = String(apiKey || '').trim();
   if (!trimmedKey) {
-    return { ok: false, status: 0, error: '청크 API 키가 설정되지 않았습니다.' };
+    return { ok: false, status: 0, error: t('errChunkKeyUnset', undefined, 'Chunk API key is not configured.') };
   }
   if (!Array.isArray(cues) || cues.length === 0) {
     return { ok: true, chunksByCueId: {}, usedModel: model };
   }
 
   const prompt = buildChunkAnalysisPrompt(cues);
-  const maxRetries = 2;
-  let lastError = '청크 분석 요청에 실패했습니다.';
+  const maxRetries = 1;
+  let lastError = t('errChunkReqFail', undefined, 'Chunk analysis request failed.');
   let lastStatus = 0;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (signal && signal.aborted) {
-      return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+      return { ok: false, status: 0, aborted: true, error: t('errChunkAborted', undefined, 'Chunk analysis was cancelled.') };
     }
 
     const res = await callInteractionsApi(
@@ -393,7 +396,7 @@ export async function analyzeChunkBatch({
           temperature: 0.1,
         },
       },
-      25000,
+      35000,
       signal
     );
 
@@ -411,7 +414,7 @@ export async function analyzeChunkBatch({
           usedModel: model,
         };
       }
-      lastError = parsed.error || '청크 응답 파싱 오류';
+      lastError = parsed.error || t('errChunkParse', undefined, 'Failed to parse chunk JSON response.');
       lastStatus = 0;
     } else {
       lastError = res.error || lastError;
@@ -428,17 +431,17 @@ export async function analyzeChunkBatch({
         const waitMs = Math.max(4500, Math.min(12000, Number(res.retryAfterMs) || 4500));
         const waited = await abortableDelay(waitMs, signal);
         if (!waited) {
-          return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+          return { ok: false, status: 0, aborted: true, error: t('errChunkAborted', undefined, 'Chunk analysis was cancelled.') };
         }
         continue;
       }
     }
 
     if (attempt < maxRetries) {
-      const waitMs = attempt === 0 ? 1000 : 2000;
+      const waitMs = lastStatus >= 500 ? 2500 : 1200;
       const waited = await abortableDelay(waitMs, signal);
       if (!waited) {
-        return { ok: false, status: 0, aborted: true, error: '청크 분석이 취소되었습니다.' };
+        return { ok: false, status: 0, aborted: true, error: t('errChunkAborted', undefined, 'Chunk analysis was cancelled.') };
       }
     }
   }
@@ -447,6 +450,7 @@ export async function analyzeChunkBatch({
     ok: false,
     status: lastStatus,
     rateLimited: lastStatus === 429,
+    serverOverloaded: lastStatus >= 500,
     error: lastError,
   };
 }
@@ -465,10 +469,10 @@ export async function lookupWordMeaning({
   const trimmedKey = String(apiKey || '').trim();
   const cleanWord = String(word || '').trim();
   if (!trimmedKey) {
-    return { ok: false, noApiKey: true, error: '청크 API 키가 미입력 상태입니다.' };
+    return { ok: false, noApiKey: true, error: t('errChunkKeyUnset', undefined, 'Chunk API key is not configured.') };
   }
   if (!cleanWord) {
-    return { ok: false, error: '조회할 단어가 비어 있습니다.' };
+    return { ok: false, error: t('errWordEmpty', undefined, 'No word provided for lookup.') };
   }
 
   const res = await callInteractionsApi(
@@ -493,7 +497,7 @@ export async function lookupWordMeaning({
       ok: false,
       status: res.status || 0,
       aborted: Boolean(res.aborted),
-      error: res.error || '단어 뜻 조회 실패',
+      error: res.error || t('errWordFail', undefined, 'Failed to look up word meaning.'),
     };
   }
 

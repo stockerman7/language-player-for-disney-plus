@@ -3,6 +3,7 @@
 // and state-locked tabCapture + Offscreen AI Auto-Sync orchestration.
 
 import { computeAiSyncOffsets, selectCandidateCues } from '../core/ai-sync.js';
+import { t } from '../core/i18n.js';
 import {
   analyzeAudioForSync,
   analyzeChunkBatch,
@@ -37,12 +38,17 @@ function abortChunkControllersForTab(tabId) {
   chunkAbortControllers.delete(tabId);
 }
 
+chrome.tabs.onRemoved.addListener((tabId) => {
+  abortChunkControllersForTab(tabId);
+  offscreenExactStartTimes.delete(tabId);
+});
+
 async function openChunkSearchTab({ url, searchTabMode = 'reuse', sourceTab = null }) {
   const safeUrl = typeof url === 'string' && /^https:\/\/www\.google\.com\/search\?/i.test(url)
     ? url
     : '';
   if (!safeUrl) {
-    return { ok: false, error: '유효하지 않은 검색 URL입니다.' };
+    return { ok: false, error: t('errInvalidSearchUrl', null, 'Invalid search URL.') };
   }
 
   let anchorTab = sourceTab && typeof sourceTab.id === 'number' ? sourceTab : null;
@@ -179,11 +185,15 @@ async function syncActionBadge(enabled) {
   try {
     if (enabled) {
       await chrome.action.setBadgeText({ text: '' });
-      await chrome.action.setTitle({ title: 'Language Player for Disney+: ON (클릭하여 끄기)' });
+      await chrome.action.setTitle({
+        title: t('actionTitleOn', null, 'Language Player for Disney+: ON (Click to turn off)'),
+      });
     } else {
       await chrome.action.setBadgeText({ text: 'OFF' });
       await chrome.action.setBadgeBackgroundColor({ color: '#374151' });
-      await chrome.action.setTitle({ title: 'Language Player for Disney+: OFF (클릭하여 켜기)' });
+      await chrome.action.setTitle({
+        title: t('actionTitleOff', null, 'Language Player for Disney+: OFF (Click to turn on)'),
+      });
     }
   } catch {
     // Ignore transient badge update errors
@@ -420,14 +430,18 @@ async function analyzeCapturedClipAndApply({
   const model = !explicit && rawModel === 'gemini-3.5-flash-lite' ? 'gemini-3.5-transcribe' : rawModel;
 
   if (!apiKey) {
-    const errMsg = 'API 탭에서 Gemini API 키를 먼저 입력하고 저장해 주세요.';
+    const errMsg = t('errAiNeedKeyFirst', null, 'Please enter and save your Gemini API key in the API tab first.');
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   }
 
   const contentElapsed = captureEndContentTime - captureStartContentTime;
   if (contentElapsed < durationSec * 0.5 || Math.abs(contentElapsed - durationSec) > 1.8) {
-    const errMsg = '수집 중 일시정지 또는 탐색이 감지되었습니다. 재생 중에 다시 시도해 주세요.';
+    const errMsg = t(
+      'errAiPausedDuringCapture',
+      null,
+      'Pause or seek detected during capture. Please retry during playback.'
+    );
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   }
@@ -439,13 +453,20 @@ async function analyzeCapturedClipAndApply({
     15
   );
   if (candidates.length === 0) {
-    const errMsg = '현재 구간 근처에 대사 자막이 없습니다. 대사가 나오는 구간에서 실행해 주세요.';
+    const errMsg = t(
+      'errAiNoNearbyCues',
+      null,
+      'No dialogue subtitles near the current time. Try again during speech.'
+    );
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   }
 
   await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'analyzing' });
-  await notifyTabAiStatus(tabId, { status: 'analyzing', message: `${model} 정밀 분석 중…` });
+  await notifyTabAiStatus(tabId, {
+    status: 'analyzing',
+    message: t('statusAiAnalyzingModel', [model], 'Analyzing with $1…'),
+  });
 
   const analysis = await analyzeAudioForSync({
     apiKey,
@@ -471,7 +492,11 @@ async function analyzeCapturedClipAndApply({
   });
 
   if (!offsets) {
-    const errMsg = '오디오에서 일치하는 대사를 찾지 못했습니다. 대사가 뚜렷한 구간에서 다시 시도해 주세요.';
+    const errMsg = t(
+      'errAiNoSpeechMatch',
+      null,
+      'No matching dialogue found in audio. Try again during clear speech.'
+    );
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   }
@@ -498,7 +523,7 @@ async function analyzeCapturedClipAndApply({
 async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
   const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
   if (jobState === 'capturing' || jobState === 'analyzing') {
-    return { ok: false, error: 'AI 자동 싱크가 이미 실행 중입니다.' };
+    return { ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') };
   }
 
   const settings = await readSettings();
@@ -506,7 +531,7 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
   const apiKey = String(aiCfg.apiKey || '').trim();
 
   if (!apiKey) {
-    const errMsg = 'API 탭에서 Gemini API 키를 먼저 입력하고 저장해 주세요.';
+    const errMsg = t('errAiNeedKeyFirst', null, 'Please enter and save your Gemini API key in the API tab first.');
     if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   }
@@ -516,17 +541,17 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
   try {
     const preCheck = await chrome.tabs.sendMessage(tabId, { type: 'DLP_GET_AI_CONTEXT' });
     if (!preCheck || !preCheck.ok) {
-      const errMsg = 'Disney+ 재생 화면과 연결되지 않았습니다.';
+      const errMsg = t('errAiNotConnected', null, 'Not connected to a Disney+ playback screen.');
       if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
     if (!preCheck.playbackActive || !preCheck.baseCues || preCheck.baseCues.length === 0) {
-      const errMsg = '자막이 로드된 뒤 AI 자동 싱크를 실행해 주세요.';
+      const errMsg = t('errAiWaitSubtitles', null, 'Please wait for subtitles to load before running AI Auto-Sync.');
       if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
     if (preCheck.paused) {
-      const errMsg = '영상이 재생 중일 때 AI 자동 싱크를 실행할 수 있습니다.';
+      const errMsg = t('errAiMustBePlaying', null, 'AI Auto-Sync can only run while the video is playing.');
       if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
@@ -539,18 +564,21 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
       if (silentOnAuthError) {
         return { ok: false, needsGesture: true, error: rawErr };
       }
-      const errMsg = `오디오 캡처 실패: ${rawErr}`;
+      const errMsg = t('errAudioCaptureFail', [rawErr], 'Audio capture failed: $1');
       await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
 
     await ensureOffscreenDocument();
     const durationSecLabel = (CAPTURE_DURATION_MS / 1000).toFixed(1);
-    await notifyTabAiStatus(tabId, { status: 'capturing', message: `오디오 샘플 수집 중 (${durationSecLabel}초)…` });
+    await notifyTabAiStatus(tabId, {
+      status: 'capturing',
+      message: t('statusAiCapturingSec', [durationSecLabel], 'Capturing audio sample ($1s)…'),
+    });
 
     const startCtx = await chrome.tabs.sendMessage(tabId, { type: 'DLP_GET_AI_CONTEXT' });
     if (!startCtx || !startCtx.ok || startCtx.paused) {
-      const errMsg = '영상이 재생 중일 때 AI 자동 싱크를 실행할 수 있습니다.';
+      const errMsg = t('errAiMustBePlaying', null, 'AI Auto-Sync can only run while the video is playing.');
       await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
@@ -567,7 +595,7 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
 
     if (!captureRes || !captureRes.ok) {
       offscreenExactStartTimes.delete(tabId);
-      const errMsg = `오디오 녹음 실패: ${captureRes?.error || 'unknown'}`;
+      const errMsg = t('errAudioRecordFail', [captureRes?.error || 'unknown'], 'Audio recording failed: $1');
       await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
@@ -594,7 +622,7 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
       baseCues: startCtx.baseCues,
     });
   } catch (err) {
-    const errMsg = `AI 싱크 오류: ${String(err && err.message ? err.message : err)}`;
+    const errMsg = t('errAiSyncGeneric', [String(err && err.message ? err.message : err)], 'AI Sync error: $1');
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   } finally {
@@ -637,7 +665,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ? sender.tab.id
         : null;
     if (typeof tabId !== 'number') {
-      sendResponse({ ok: false, error: '활성 Disney+ 탭을 찾을 수 없습니다.' });
+      sendResponse({ ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
       return;
     }
     (async () => {
@@ -672,20 +700,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'DLP_ANALYZE_AI_SYNC_CLIP') {
     const tabId = message.tabId;
     if (typeof tabId !== 'number') {
-      sendResponse({ ok: false, error: '활성 Disney+ 탭을 찾을 수 없습니다.' });
+      sendResponse({ ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
       return;
     }
     (async () => {
       const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
       if (jobState === 'analyzing') {
-        sendResponse({ ok: false, error: 'AI 자동 싱크가 이미 분석 중입니다.' });
+        sendResponse({ ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') });
         return;
       }
       try {
         const res = await analyzeCapturedClipAndApply(message);
         sendResponse(res);
       } catch (err) {
-        const errMsg = `AI 싱크 오류: ${String(err && err.message ? err.message : err)}`;
+        const errMsg = t('errAiSyncGeneric', [String(err && err.message ? err.message : err)], 'AI Sync error: $1');
         await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
         sendResponse({ ok: false, error: errMsg });
       } finally {
@@ -726,7 +754,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const model = String(chunkCfg.model || 'gemini-3.5-flash-lite');
 
         if (!apiKey) {
-          sendResponse({ ok: false, noApiKey: true, error: '청크 API 키가 미입력 상태입니다.' });
+          sendResponse({
+            ok: false,
+            noApiKey: true,
+            error: t('errChunkKeyUnset', null, 'Chunk API key is not configured.'),
+          });
           return;
         }
 
@@ -740,7 +772,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } catch (err) {
         sendResponse({
           ok: false,
-          error: `청크 배치 분석 오류: ${String(err && err.message ? err.message : err)}`,
+          error: t(
+            'errChunkBatchGeneric',
+            [String(err && err.message ? err.message : err)],
+            'Chunk batch error: $1'
+          ),
         });
       } finally {
         if (typeof tabId === 'number') {
@@ -756,6 +792,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'DLP_CHUNK_LOOKUP_WORD') {
+    const tabId = sender && sender.tab ? sender.tab.id : message.tabId;
+    const controller = new AbortController();
+    if (typeof tabId === 'number') {
+      let set = chunkAbortControllers.get(tabId);
+      if (!set) {
+        set = new Set();
+        chunkAbortControllers.set(tabId, set);
+      }
+      set.add(controller);
+    }
+
     (async () => {
       try {
         const settings = await readSettings();
@@ -771,6 +818,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           model,
           word: message.word,
           sentence: message.sentence || '',
+          signal: controller.signal,
         });
         sendResponse(res);
       } catch (err) {
@@ -778,6 +826,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ok: false,
           error: String(err && err.message ? err.message : err),
         });
+      } finally {
+        if (typeof tabId === 'number') {
+          const set = chunkAbortControllers.get(tabId);
+          if (set) {
+            set.delete(controller);
+            if (set.size === 0) chunkAbortControllers.delete(tabId);
+          }
+        }
       }
     })();
     return true;
@@ -804,7 +860,7 @@ async function registerContextMenus() {
     await chrome.contextMenus.removeAll();
     chrome.contextMenus.create({
       id: CONTEXT_MENU_IMAGE_SEARCH,
-      title: "Google 이미지에서 '%s' 검색",
+      title: t('ctxSearchGoogleImages', null, "Search Google Images for '%s'"),
       contexts: ['selection'],
       documentUrlPatterns: [
         'https://*.disneyplus.com/*',

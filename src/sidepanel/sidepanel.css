@@ -157,14 +157,18 @@ html, body {
 .dlp-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 
 .dlp-scroll::-webkit-scrollbar {
   width: 6px;
+}
+
+.dlp-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .dlp-scroll::-webkit-scrollbar-thumb {
@@ -226,7 +230,7 @@ html, body {
   content: "";
   position: absolute;
   left: 0;
-  right: 8px;
+  right: 6px;
   height: 24px;
   pointer-events: none;
   z-index: 4;
@@ -598,7 +602,7 @@ html, body {
 }
 
 .dlp-cue-list {
-  padding: 14px 12px 24px;
+  padding: 14px 6px 24px 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -816,7 +820,7 @@ html, body {
 
 .dlp-style-seg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
@@ -878,10 +882,11 @@ html, body {
 }
 
 .dlp-section-list {
-  padding: 12px;
+  padding: 12px 6px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .dlp-section-heading {
@@ -901,6 +906,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .dlp-style-card {
@@ -988,6 +994,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
 }
 
 .dlp-field-row {
@@ -1012,6 +1019,7 @@ html, body {
 
 .dlp-select {
   width: 100%;
+  min-width: 0;
   height: 34px;
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -1085,6 +1093,7 @@ html, body {
 
 .dlp-hex-input {
   flex: 1;
+  min-width: 0;
   height: 30px;
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -1102,7 +1111,7 @@ html, body {
 
 .dlp-segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 4px;
   background: var(--bg-base);
   border: 1px solid var(--border);
@@ -1112,12 +1121,17 @@ html, body {
 
 .dlp-seg-btn {
   height: 28px;
+  min-width: 0;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: all 140ms ease;
 }
@@ -1241,6 +1255,16 @@ html, body {
   color: var(--text-primary);
 }
 
+.dlp-tip-box code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
 .dlp-tip-box .dlp-tip-warn strong {
   color: var(--warn);
 }
@@ -1249,6 +1273,33 @@ html, body {
 .dlp-api-label-row {
   justify-content: flex-start;
   gap: 8px;
+}
+
+.dlp-api-key-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.14s ease;
+}
+
+.dlp-api-key-link:hover {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dlp-api-key-link svg {
+  width: 11.5px;
+  height: 11.5px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .dlp-api-input-row {

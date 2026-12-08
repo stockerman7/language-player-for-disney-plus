@@ -2,6 +2,8 @@
 // chunk-to-token alignment, sliding-window batch planner (2~3 min lookahead),
 // Gemini prompt & JSON parser, and forced-English Google Search URL builder.
 
+import { t } from './i18n.js';
+
 const BRACKET_NOISE_RE = /\[[^\]\n]*\]|\([^)\n]*\)/g;
 const MUSIC_SYMBOL_RE = /[♪♫♩♬]+/g;
 
@@ -21,6 +23,51 @@ export function stripNonDialogueNoise(text) {
 export function isNonDialogueCue(text) {
   const cleaned = stripNonDialogueNoise(text);
   return !/[A-Za-z0-9]/.test(cleaned);
+}
+
+/**
+ * Check whether the active primary subtitle track is English so Chunk Mode never
+ * wastes Gemini API quota sending Korean/Japanese/Spanish/etc. subtitles to the English prompt.
+ */
+export function isEnglishSubtitleTrack(track, cues = []) {
+  const lang = String(track?.language || '').trim().toLowerCase();
+  if (lang) {
+    return lang === 'en' || lang.startsWith('en-') || lang.startsWith('en_') || lang === 'eng';
+  }
+
+  const label = String(track?.label || '').trim();
+  if (label) {
+    if (/\benglish\b|영어/i.test(label)) return true;
+    if (
+      /한국어|korean|日本語|japanese|中文|chinese|español|spanish|français|french|deutsch|german|português|italiano|tiếng việt|ไทย/i.test(
+        label
+      )
+    ) {
+      return false;
+    }
+  }
+
+  if (Array.isArray(cues) && cues.length > 0) {
+    let latin = 0;
+    let nonLatin = 0;
+    let sampled = 0;
+    for (const c of cues) {
+      const clean = stripNonDialogueNoise(c?.text || '');
+      if (!clean) continue;
+      latin += (clean.match(/[A-Za-z]/g) || []).length;
+      nonLatin += (
+        clean.match(/[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F]/g) ||
+        []
+      ).length;
+      sampled += 1;
+      if (sampled >= 10) break;
+    }
+    if (sampled > 0) {
+      return latin > 0 && latin >= nonLatin * 4;
+    }
+  }
+
+  return true;
 }
 
 export function normalizeTokenWord(word) {
@@ -280,6 +327,158 @@ export function mapChunksToTokens(tokens, chunks) {
 }
 
 /**
+ * Promote an on-demand Alt/Option+Hover word lookup into a cue's chunk list so it
+ * gets the exact same dotted underline & hover-popup behavior as pre-analyzed chunks.
+ * - Matches `baseForm` first (e.g. hovering "Charleston" with baseForm "Charleston Chew"
+ *   underlines "Charleston chew" together as one chunk).
+ * - Falls back to the exact hovered `word` (e.g. inflected "running" with baseForm "run").
+ * - Never overlaps or breaks an existing chunk (e.g. "bathtub" inside "turn that bathtub into").
+ */
+export function promoteWordLookupToCueChunks(
+  cueText,
+  existingChunks = [],
+  { word = '', baseForm = '', meaningEn = '' } = {}
+) {
+  const cleanWord = String(word || '').trim();
+  const cleanBase = String(baseForm || cleanWord).trim();
+  const cleanMeaning = String(meaningEn || '').trim();
+  const prev = Array.isArray(existingChunks) ? existingChunks : [];
+
+  if (!cleanWord || !cleanMeaning || !cueText) {
+    return { promoted: false, chunks: prev };
+  }
+
+  const rawTokens = tokenizeSubtitleText(String(cueText));
+  const { tokens } = mapChunksToTokens(rawTokens, prev);
+
+  const findUnoccupiedSurface = (phrase) => {
+    const phraseWords = tokenizeSubtitleText(String(phrase || ''))
+      .filter((t) => t.type === 'word' && t.normalized)
+      .map((t) => t.normalized);
+    if (phraseWords.length === 0) return '';
+
+    const wordIndices = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type === 'word' && tokens[i].normalized) {
+        wordIndices.push(i);
+      }
+    }
+
+    for (let i = 0; i <= wordIndices.length - phraseWords.length; i++) {
+      let ok = true;
+      for (let j = 0; j < phraseWords.length; j++) {
+        const tokIdx = wordIndices[i + j];
+        if (tokens[tokIdx].normalized !== phraseWords[j] || tokens[tokIdx].chunkIndex >= 0) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+
+      const startIdx = wordIndices[i];
+      const endIdx = wordIndices[i + phraseWords.length - 1];
+      let hasBlockedBetween = false;
+      for (let k = startIdx; k <= endIdx; k++) {
+        if (tokens[k].type === 'newline' || tokens[k].chunkIndex >= 0) {
+          hasBlockedBetween = true;
+          break;
+        }
+      }
+      if (hasBlockedBetween) continue;
+
+      return tokens
+        .slice(startIdx, endIdx + 1)
+        .map((t) => t.text)
+        .join('')
+        .trim();
+    }
+    return '';
+  };
+
+  let surface = '';
+  if (cleanBase && normalizeTokenWord(cleanBase) !== normalizeTokenWord(cleanWord)) {
+    surface = findUnoccupiedSurface(cleanBase);
+  }
+  if (!surface) {
+    surface = findUnoccupiedSurface(cleanWord);
+  }
+  if (!surface) {
+    return { promoted: false, chunks: prev };
+  }
+
+  const normSurface = surface.toLowerCase().replace(/\s+/g, ' ');
+  if (
+    prev.some(
+      (c) =>
+        c &&
+        String(c.surface || '')
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, ' ') === normSurface
+    )
+  ) {
+    return { promoted: false, chunks: prev };
+  }
+
+  const newChunk = {
+    surface,
+    baseForm: cleanBase || surface,
+    meaningEn: cleanMeaning,
+    subChunks: [],
+    source: 'user',
+  };
+
+  return {
+    promoted: true,
+    chunk: newChunk,
+    chunks: [...prev, newChunk],
+  };
+}
+
+/**
+ * Remove a specific chunk from a cue's chunk list (triggered by Shift + Hover).
+ * Matches by normalized `surface` (and `baseForm` as fallback).
+ */
+export function removeChunkFromCueChunks(existingChunks = [], { surface = '', baseForm = '' } = {}) {
+  const prev = Array.isArray(existingChunks) ? existingChunks : [];
+  const norm = (s) =>
+    String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  const targetSurface = norm(surface);
+  const targetBase = norm(baseForm);
+  if (!targetSurface && !targetBase) {
+    return { removed: false, chunks: prev };
+  }
+
+  let removedChunk = null;
+  const next = [];
+  for (const c of prev) {
+    if (!removedChunk && c) {
+      const cSurface = norm(c.surface);
+      const cBase = norm(c.baseForm);
+      const matchesSurface = targetSurface && cSurface === targetSurface;
+      const matchesBase = !targetSurface && targetBase && cBase === targetBase;
+      if (matchesSurface || matchesBase) {
+        removedChunk = c;
+        continue;
+      }
+    }
+    next.push(c);
+  }
+
+  if (!removedChunk) {
+    return { removed: false, chunks: prev };
+  }
+  return {
+    removed: true,
+    removedChunk,
+    chunks: next,
+  };
+}
+
+/**
  * Plan a 2~3 minute Sliding Window chunk analysis batch around `currentIndex`.
  * Instead of burning quota on an entire 600-cue episode up front, only analyzes
  * `[currentIndex - backCues, currentIndex + aheadCues]` (~60 cues = 1 request)
@@ -470,7 +669,7 @@ function extractJsonObject(rawText) {
 export function parseChunkBatchResponse(rawText, batchCues) {
   const parsed = extractJsonObject(rawText);
   if (!parsed || typeof parsed !== 'object') {
-    return { ok: false, error: '청크 분석 JSON 응답 파싱 실패' };
+    return { ok: false, error: t('errChunkParse', undefined, 'Failed to parse chunk JSON response.') };
   }
 
   const cueMap = new Map();
@@ -558,12 +757,12 @@ export function buildWordLookupPrompt(word, sentence = '') {
 export function parseWordLookupResponse(rawText, fallbackWord = '') {
   const parsed = extractJsonObject(rawText);
   if (!parsed || typeof parsed !== 'object') {
-    return { ok: false, error: '단어 뜻 JSON 응답 파싱 실패' };
+    return { ok: false, error: t('errWordParse', undefined, 'Failed to parse word meaning JSON response.') };
   }
   const baseForm = String(parsed.baseForm || fallbackWord || '').trim();
   const meaningEn = String(parsed.meaningEn || '').trim();
   if (!meaningEn) {
-    return { ok: false, error: '단어 뜻 응답이 비어 있습니다.' };
+    return { ok: false, error: t('errWordEmptyResp', undefined, 'Word meaning response was empty.') };
   }
   return {
     ok: true,

@@ -11,6 +11,12 @@
     "message": "Language Player for Disney+ (On/Off 전환)",
     "description": "툴바 아이콘 툴팁."
   },
+  "actionTitleOn": {
+    "message": "Language Player for Disney+: ON (클릭하여 끄기)"
+  },
+  "actionTitleOff": {
+    "message": "Language Player for Disney+: OFF (클릭하여 켜기)"
+  },
   "cmdToggleExtension": {
     "message": "확장 프로그램 On/Off 전환",
     "description": "확장 프로그램 켜기/끄기 단축키 설명."
@@ -22,5 +28,878 @@
   "cmdRunAiSync": {
     "message": "AI 자동 싱크 실행 (0.01초 정밀)",
     "description": "AI 자동 싱크 실행 단축키 설명."
+  },
+  "ctxSearchGoogleImages": {
+    "message": "Google 이미지에서 '%s' 검색"
+  },
+
+  "hdrToggleTitle": {
+    "message": "확장 프로그램 On/Off (chrome://extensions/shortcuts)"
+  },
+  "hdrToggleAria": {
+    "message": "확장 프로그램 On/Off"
+  },
+  "hdrAiSyncLabel": {
+    "message": "AI 싱크"
+  },
+  "hdrAiSyncTitle": {
+    "message": "Gemini AI 자동 싱크 On/Off (0.01초 정밀)"
+  },
+  "hdrAiSyncAria": {
+    "message": "AI 자동 싱크 On/Off"
+  },
+  "hdrAiChunkLabel": {
+    "message": "AI 청크"
+  },
+  "hdrAiChunkTitle": {
+    "message": "영어 AI 청크 분석 · 호버 팝업 · 클릭 1회 재생 On/Off"
+  },
+  "hdrAiChunkAria": {
+    "message": "AI 청크 모드 On/Off"
+  },
+  "navMenuAria": {
+    "message": "Language Player 메뉴"
+  },
+  "tabSubtitles": {
+    "message": "자막"
+  },
+  "tabStyle": {
+    "message": "스타일"
+  },
+  "tabHotkeys": {
+    "message": "단축키"
+  },
+  "tabApi": {
+    "message": "API"
+  },
+
+  "connChecking": {
+    "message": "Disney+ 탭 확인 중…"
+  },
+  "connNotDisney": {
+    "message": "Disney+ 페이지가 아닙니다"
+  },
+  "connWaiting": {
+    "message": "Disney+ 연결 대기 중 (새로고침 필요할 수 있음)"
+  },
+  "connIdle": {
+    "message": "Disney+ 연결됨 · 영상 재생 대기 중"
+  },
+  "connPausedExt": {
+    "message": "Disney+ 연결됨 · 확장 일시 중지됨 (OFF)"
+  },
+  "connLive": {
+    "message": "Disney+ 재생 중 · 실시간 연결됨"
+  },
+  "footerHiddenTooltip": {
+    "message": "화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작"
+  },
+  "footerHiddenBoth": {
+    "message": "주·보조 가림"
+  },
+  "footerHiddenPrimary": {
+    "message": "주 자막 가림"
+  },
+  "footerHiddenSecondary": {
+    "message": "보조 자막 가림"
+  },
+
+  "drawerOpenSidePanel": {
+    "message": "Language Player 사이드 패널 열기"
+  },
+  "drawerChunkToggleAria": {
+    "message": "AI 청크 모드 토글"
+  },
+  "drawerChunkOnTitle": {
+    "message": "AI 청크 모드 ON (클릭하여 끄기)"
+  },
+  "drawerChunkOffTitle": {
+    "message": "AI 청크 모드 OFF (클릭하여 켜기)"
+  },
+
+  "slotPrimary": {
+    "message": "주 자막"
+  },
+  "slotSecondary": {
+    "message": "보조 자막"
+  },
+  "overlayDragBadgeInit": {
+    "message": "$1 위치 드래그"
+  },
+  "overlayDragBadgeLive": {
+    "message": "$1 위치 · $2%"
+  },
+  "overlayDragBadgeFull": {
+    "message": "$1 위치 · $2% (위/아래 드래그)"
+  },
+  "overlayPreviewText": {
+    "message": "$1 위치 미리보기 자막"
+  },
+
+  "chunkPopupAria": {
+    "message": "청크 뜻 및 검색 팝업"
+  },
+  "chunkMeansTitle": {
+    "message": "Google 영문 뜻 검색: \"$1 means\""
+  },
+  "chunkMeansAria": {
+    "message": "$1 영문 뜻 검색"
+  },
+  "chunkImageTitle": {
+    "message": "Google 영문 이미지 검색: \"$1\""
+  },
+  "chunkImageAria": {
+    "message": "$1 영문 이미지 검색"
+  },
+
+  "subStatusWaiting": {
+    "message": "자막 트랙 대기 중$1"
+  },
+  "subStatusAiAnalyzing": {
+    "message": "$1 · AI 분석 중 (AI)"
+  },
+  "subStatusLoading": {
+    "message": "$1 · 로딩 중$2"
+  },
+  "subStatusError": {
+    "message": "$1 · 로드 오류$2"
+  },
+  "subStatusAligned": {
+    "message": "$1 · 정렬 완료$2"
+  },
+  "subStatusInherited": {
+    "message": "$1 · 상속 정렬$2"
+  },
+  "subStatusEstimated": {
+    "message": "$1 · 추정 정렬$2"
+  },
+  "subStatusReady": {
+    "message": "$1 · 준비됨$2"
+  },
+  "subFindPlaceholder": {
+    "message": "자막 텍스트 검색…"
+  },
+  "subFindAria": {
+    "message": "자막 텍스트 검색"
+  },
+  "subFindPrevTitle": {
+    "message": "이전 검색 결과 (Shift+Enter)"
+  },
+  "subFindPrevAria": {
+    "message": "이전 검색 결과"
+  },
+  "subFindNextTitle": {
+    "message": "다음 검색 결과 (Enter)"
+  },
+  "subFindNextAria": {
+    "message": "다음 검색 결과"
+  },
+  "subFindCloseTitle": {
+    "message": "검색 닫기 (Esc)"
+  },
+  "subFindCloseAria": {
+    "message": "검색 닫기"
+  },
+  "subFindToggleTitle": {
+    "message": "자막 검색 (⌘F / Ctrl+F)"
+  },
+  "subFindToggleAria": {
+    "message": "자막 검색"
+  },
+  "subStarFilterAria": {
+    "message": "즐겨찾기 자막만 보기"
+  },
+  "subStarFilterTitleOff": {
+    "message": "즐겨찾기 자막만 보기 ($1개)$2"
+  },
+  "subStarFilterTitleOn": {
+    "message": "전체 자막 보기 (즐겨찾기 $1개 표시 중)$2"
+  },
+  "subStarClearHint": {
+    "message": " · ⌥+클릭: 전체 삭제"
+  },
+  "subListOptions": {
+    "message": "리스트 표시 옵션"
+  },
+  "subShowSecondary": {
+    "message": "보조 자막 병기"
+  },
+  "subAiBtnCapturing": {
+    "message": "오디오 수집 중…"
+  },
+  "subAiBtnAnalyzing": {
+    "message": "AI 분석 중…"
+  },
+  "subAiBtnRetry": {
+    "message": "재시도"
+  },
+  "subAiBtnRetryTitle": {
+    "message": "클릭하여 AI 자동 싱크 다시 시도"
+  },
+  "subAiBtnSynced": {
+    "message": "AI 싱크 $1"
+  },
+  "subAiBtnResyncTitle": {
+    "message": "클릭하여 현재 구간에서 AI 자동 싱크 다시 실행"
+  },
+  "subAiBtnAllowAudio": {
+    "message": "1회 권한 허용 · 실행"
+  },
+  "subAiBtnAllowAudioTitle": {
+    "message": "이번 브라우저 세션에서 1회 오디오 공유를 허용하면 다음 화부터 완전 자동으로 실행됩니다"
+  },
+  "subAiBtnRun": {
+    "message": "AI 싱크 실행"
+  },
+  "subAiBtnRunTitle": {
+    "message": "클릭하여 현재 구간에서 AI 자동 싱크 실행"
+  },
+  "subStarAdd": {
+    "message": "즐겨찾기 추가"
+  },
+  "subStarRemove": {
+    "message": "즐겨찾기 해제"
+  },
+  "subCueSyncTitle": {
+    "message": "현재 영상 재생 시각에 이 자막을 기준으로 앞/뒤 전체 싱크 맞추기"
+  },
+  "subCueSyncAria": {
+    "message": "이 자막으로 싱크 맞추기"
+  },
+  "subOrigTimeTitle": {
+    "message": "원본 타임라인"
+  },
+  "subEmptyLoading": {
+    "message": "자막 데이터를 불러오는 중입니다…"
+  },
+  "subEmptyNone": {
+    "message": "아직 감지된 주 자막이 없습니다.\n영상 재생이 시작되면 자동으로 자막이 수집됩니다."
+  },
+  "subEmptyBookmarks": {
+    "message": "즐겨찾기(별)로 표시한 자막이 없습니다.\n자막 행의 ☆ 아이콘을 눌러 저장해 보세요."
+  },
+  "noticeChunkPriority": {
+    "message": "청크 우선 분석 중…"
+  },
+  "noticeChunkBackground": {
+    "message": "현재 구간 청크 분석 중…"
+  },
+  "noticeAiCapturing": {
+    "message": "AI 싱크 오디오 수집 중…"
+  },
+  "noticeAiAnalyzing": {
+    "message": "AI 싱크 분석 중…"
+  },
+  "noticeManualSync": {
+    "message": "수동 싱크 보정 $1"
+  },
+  "noticeDismissAria": {
+    "message": "알림 닫기"
+  },
+  "btnReset": {
+    "message": "초기화"
+  },
+
+  "styleSubtabAria": {
+    "message": "자막 종류 선택"
+  },
+  "styleForcedTag": {
+    "message": "[강제]"
+  },
+  "styleHideSub": {
+    "message": "자막 가리기"
+  },
+  "styleHideSubAria": {
+    "message": "$1 가리기"
+  },
+  "styleLangLabel": {
+    "message": "학습 언어 지정"
+  },
+  "stylePosLabel": {
+    "message": "위치 (세로 위치)"
+  },
+  "styleDragBtn": {
+    "message": "화면에서 위치 조절"
+  },
+  "styleDragDone": {
+    "message": "위치 조절 완료"
+  },
+  "styleScaleLabel": {
+    "message": "자막 크기"
+  },
+  "styleColorLabel": {
+    "message": "자막 색상"
+  },
+  "styleWeightLabel": {
+    "message": "글씨 굵기"
+  },
+  "styleShadowLabel": {
+    "message": "그림자 강도"
+  },
+  "styleShadowOff": {
+    "message": "끄기 (0)"
+  },
+  "styleShadowLevel": {
+    "message": "$1단계"
+  },
+  "styleBgOpacityLabel": {
+    "message": "배경 불투명도"
+  },
+  "styleWrapLabel": {
+    "message": "줄바꿈"
+  },
+  "styleWrapSingle": {
+    "message": "한 줄"
+  },
+  "styleWrapMulti": {
+    "message": "여러 줄"
+  },
+  "styleTrackNone": {
+    "message": "사용 안 함"
+  },
+  "styleTrackWaiting": {
+    "message": "감지된 자막 트랙 없음 (대기 중)"
+  },
+  "styleStatusOff": {
+    "message": "$1 · 사용 안 함"
+  },
+  "styleStatusHidden": {
+    "message": "$1 · 가려짐"
+  },
+  "styleStatusShown": {
+    "message": "$1 · 표시 중"
+  },
+
+  "hkGroupNav": {
+    "message": "자막 탐색"
+  },
+  "hkPrev": {
+    "message": "이전 자막"
+  },
+  "hkRepeat": {
+    "message": "자막 반복"
+  },
+  "hkNext": {
+    "message": "다음 자막"
+  },
+  "hkGroupBookmark": {
+    "message": "자막 북마크"
+  },
+  "hkToggleBookmark": {
+    "message": "현재 자막 북마크 추가/해제"
+  },
+  "hkToggleBookmarkFilter": {
+    "message": "북마크 필터 On/Off"
+  },
+  "hkGroupHide": {
+    "message": "자막 가리기"
+  },
+  "hkHidePrimary": {
+    "message": "주 자막 가리기 On/Off"
+  },
+  "hkHideSecondary": {
+    "message": "보조 자막 가리기 On/Off"
+  },
+  "hkGroupPos": {
+    "message": "자막 위치 이동"
+  },
+  "hkMoveUp": {
+    "message": "자막 위치 위로 (+2%)"
+  },
+  "hkMoveDown": {
+    "message": "자막 위치 아래로 (-2%)"
+  },
+  "hkGroupSync": {
+    "message": "전체 자막 싱크 이동"
+  },
+  "hkSyncBack01": {
+    "message": "싱크 -0.1초 (앞당기기)"
+  },
+  "hkSyncFwd01": {
+    "message": "싱크 +0.1초 (늦추기)"
+  },
+  "hkSyncBack001": {
+    "message": "싱크 -0.01초 (미세 앞당기기)"
+  },
+  "hkSyncFwd001": {
+    "message": "싱크 +0.01초 (미세 늦추기)"
+  },
+  "hkSyncReset": {
+    "message": "싱크 초기화 (원본 복원)"
+  },
+  "hkTipTitle": {
+    "message": "IME 독립 입력: "
+  },
+  "hkTipLine1Pre": {
+    "message": "한글/영문 입력 상태와 무관하게 물리 키("
+  },
+  "hkTipLine1Post": {
+    "message": ") 기준으로 동작합니다."
+  },
+  "hkTipLine2Pre": {
+    "message": "활성화된 지정 단축키만 가로채며, "
+  },
+  "hkTipLine2Post": {
+    "message": " 등 Disney+ 기본 단축키는 그대로 유지됩니다."
+  },
+  "hkToggleAria": {
+    "message": "$1 단축키 활성화"
+  },
+  "hkBtnEdit": {
+    "message": "수정"
+  },
+  "hkBtnRecording": {
+    "message": "입력 대기 (ESC 취소)"
+  },
+  "hkConflictDefault": {
+    "message": "기본 키($1)가 이미 '$2'에 할당되어 있습니다."
+  },
+  "hkConflictUsed": {
+    "message": "중복 할당 불가: '$1' ($2) 키는 이미 '$3'에 사용 중입니다."
+  },
+
+  "apiGetKeyLink": {
+    "message": "API 키 발급받기"
+  },
+  "apiGetKeyTitle": {
+    "message": "Google AI Studio에서 Gemini API 키 발급받기"
+  },
+  "apiSubtabAria": {
+    "message": "API 설정 대상 선택"
+  },
+  "apiAiSyncCardTitle": {
+    "message": "AI 싱크 API 설정"
+  },
+  "apiChunkCardTitle": {
+    "message": "AI 청크 API 설정"
+  },
+  "apiKeyLabel": {
+    "message": "Gemini API 키"
+  },
+  "apiKeySaved": {
+    "message": "저장됨"
+  },
+  "apiKeyUnset": {
+    "message": "미입력"
+  },
+  "apiModelLabel": {
+    "message": "모델 선택"
+  },
+  "apiBtnSave": {
+    "message": "저장"
+  },
+  "apiBtnTest": {
+    "message": "연결 테스트"
+  },
+  "apiBtnTesting": {
+    "message": "테스트 중…"
+  },
+  "apiAiStatusCardTitle": {
+    "message": "AI 자동 싱크 상태"
+  },
+  "apiAiStatusIdle": {
+    "message": "대기 중 · 상단 AI 스위치를 켜거나 아래 버튼으로 실행하세요."
+  },
+  "apiAiStatusOff": {
+    "message": "AI 자동 싱크 꺼짐 (상단 AI 스위치를 켜면 즉시 다시 적용됩니다)"
+  },
+  "apiAiStatusCapturing": {
+    "message": "오디오 샘플 수집 중 (8.5초)…"
+  },
+  "apiAiStatusAnalyzing": {
+    "message": "Gemini 오디오 정밀 분석 중…"
+  },
+  "apiAiStatusError": {
+    "message": "오류: $1"
+  },
+  "apiAiStatusApplied": {
+    "message": "적용됨 ($1) · AI 싱크 $2"
+  },
+  "apiRunAiSyncBtn": {
+    "message": "지금 AI 자동 싱크 실행 (0.01초 정밀)"
+  },
+  "apiRunAiSyncBusy": {
+    "message": "AI 싱크 분석 중…"
+  },
+  "apiAiTipHowTitle": {
+    "message": "동작 방식: "
+  },
+  "apiAiTipHowBody": {
+    "message": "현재 재생 중인 Disney+ 오디오를 소리 끊김 없이 8.5초간 샘플링하고, Gemini 오디오 분석 + 목소리 대역(300~3400Hz) 10ms 에너지 감지로 자막의 시작/끝 시점을 미세 정렬합니다."
+  },
+  "apiAiTipSecTitle": {
+    "message": "보안: "
+  },
+  "apiAiTipSecBody": {
+    "message": "API 키는 브라우저 로컬 저장소(chrome.storage.local)에만 보관되며 Gemini 공식 API 호출 외 외부로 전송되지 않습니다."
+  },
+  "apiChunkOptCardTitle": {
+    "message": "사전 분석 & 검색 탭 옵션"
+  },
+  "apiChunkAutoLabel": {
+    "message": "재생 구간 청크 자동 사전 분석 (2~3분 단위)"
+  },
+  "apiSearchTabLabel": {
+    "message": "검색 탭 열기 방식"
+  },
+  "apiSearchTabReuse": {
+    "message": "전용 검색 탭 1개 재사용"
+  },
+  "apiSearchTabNew": {
+    "message": "매번 새 탭 열기"
+  },
+  "apiClearCacheBtn": {
+    "message": "청크 캐시 초기화"
+  },
+  "apiClearCacheBusy": {
+    "message": "초기화 중…"
+  },
+  "apiChunkTipHowTitle": {
+    "message": "동작 방식: "
+  },
+  "apiChunkTipHowBody": {
+    "message": "현재 재생 위치 기준 앞으로 약 2~3분(60줄)씩 슬라이딩 윈도우로 분석해 API 사용량을 최소화합니다. 분석된 에피소드는 로컬 캐시에 영구 보관되어 재시청·새로고침 시 API를 다시 호출하지 않습니다."
+  },
+  "apiChunkTipHoverTitle": {
+    "message": "호버 조회 팁: "
+  },
+  "apiChunkTipHoverBody": {
+    "message": "기본 호버는 밑줄 표시된 핵심 청크(구동사·관용구·유명인)에 반응합니다. Alt(Option)+호버로 개별 단어 뜻을 조회해 청크로 추가하고, Shift+호버로 불필요한 청크 밑줄을 바로 제거할 수 있습니다."
+  },
+  "apiChunkTipFallbackTitle": {
+    "message": "독립 저장 · 폴백 지원: "
+  },
+  "apiChunkTipFallbackBody": {
+    "message": "청크 API 키는 AI 싱크 설정과 분리되어 로컬 저장소에만 보관되며, 키가 없거나 한도 초과 시 내장 구동사·관용구 사전으로 중단 없이 동작합니다."
+  },
+  "apiChunkTipCacheWarnTitle": {
+    "message": "캐시 초기화 주의: "
+  },
+  "apiChunkTipCacheWarnBody": {
+    "message": "청크 캐시를 초기화하면 저장된 분석 결과가 삭제되어, 해당 에피소드를 다시 시청할 때 청크 API가 재호출되며 분당/일일 요청 한도가 추가로 소모됩니다."
+  },
+  "apiKeyShow": {
+    "message": "API 키 보기"
+  },
+  "apiKeyHide": {
+    "message": "API 키 숨기기"
+  },
+  "apiFeedbackSaved": {
+    "message": "API 키와 모델 설정이 저장되었습니다."
+  },
+  "apiFeedbackCleared": {
+    "message": "API 키가 비워졌습니다."
+  },
+  "apiFeedbackChunkSaved": {
+    "message": "청크 API 키와 모델 설정이 저장되었습니다."
+  },
+  "apiFeedbackChunkCleared": {
+    "message": "청크 API 키가 비워졌습니다 (로컬 사전 폴백 사용)."
+  },
+  "apiFeedbackEnterKey": {
+    "message": "Gemini API 키를 먼저 입력해 주세요."
+  },
+  "apiFeedbackEnterChunkKey": {
+    "message": "청크용 Gemini API 키를 먼저 입력해 주세요."
+  },
+  "apiFeedbackEnterAndSaveKey": {
+    "message": "Gemini API 키를 먼저 입력하고 저장해 주세요."
+  },
+  "apiFeedbackTesting": {
+    "message": "$1 연결 확인 중…"
+  },
+  "apiFeedbackTestOk": {
+    "message": "연결 성공 · $1 ($2ms)"
+  },
+  "apiFeedbackTestFail": {
+    "message": "연결 테스트에 실패했습니다."
+  },
+  "apiFeedbackCacheCleared": {
+    "message": "저장된 청크 캐시가 초기화되었습니다."
+  },
+  "apiFeedbackAiDone": {
+    "message": "싱크 완료 · AI 싱크 $1 ($2문장 일치)"
+  },
+
+  "modelAiTranscribeLabel": {
+    "message": "Gemini 3.5 Transcribe (기본 · 단어 타임스탬프 최고 정밀도)"
+  },
+  "modelAiTranscribeDesc": {
+    "message": "단어 단위 타임스탬프(word timestamps) 전용 음성 모델 · 미일치 시 멀티모달 자동 보완"
+  },
+  "modelAiFlash36Label": {
+    "message": "Gemini 3.6 Flash (고정밀 균형형)"
+  },
+  "modelAiFlash36Desc": {
+    "message": "복잡한 배경음·겹치는 대사 환경에 높은 정확도"
+  },
+  "modelAiFlashLite35Label": {
+    "message": "Gemini 3.5 Flash-Lite (초고속 가성비)"
+  },
+  "modelAiFlashLite35Desc": {
+    "message": "가장 저렴하고 빠른 멀티모달 오디오 분석 모델"
+  },
+  "modelAiFlashLite31Label": {
+    "message": "Gemini 3.1 Flash-Lite (초경량 고빈도)"
+  },
+  "modelAiFlashLite31Desc": {
+    "message": "가벼운 실시간 반복 요청에 최적화"
+  },
+  "modelAiHydrogenLabel": {
+    "message": "Gemini 4 Hydrogen (최신 차세대 균형형)"
+  },
+  "modelAiHydrogenDesc": {
+    "message": "최신 Gemini 4 기반 멀티모달 정밀 분석"
+  },
+  "modelChunkFlashLite35Label": {
+    "message": "Gemini 3.5 Flash-Lite (기본 · 초고속·초저비용)"
+  },
+  "modelChunkFlashLite35Desc": {
+    "message": "영어 자막 청크·구동사 배치 분석에 최적화된 최신 초경량 모델"
+  },
+  "modelChunkFlashLite31Label": {
+    "message": "Gemini 3.1 Flash-Lite (초경량 고빈도)"
+  },
+  "modelChunkFlashLite31Desc": {
+    "message": "대량 자막 연속 배치 처리에 적합한 경량 모델"
+  },
+  "modelChunkFlash36Label": {
+    "message": "Gemini 3.6 Flash (고정밀 균형형)"
+  },
+  "modelChunkFlash36Desc": {
+    "message": "복잡한 구어체·관용 표현을 더욱 정교하게 추출"
+  },
+
+  "toastChunkOff": {
+    "message": "AI 청크 모드 OFF"
+  },
+  "toastChunkOnNoKey": {
+    "message": "AI 청크 모드 ON · 청크 API 키 입력 시 AI 정밀 분석이 활성화됩니다 (현재 로컬 사전 동작)"
+  },
+  "toastChunkOn": {
+    "message": "AI 청크 모드 ON"
+  },
+  "toastChunkCacheCleared": {
+    "message": "청크 캐시가 초기화되었습니다"
+  },
+  "toastHiddenCannotMoveSlot": {
+    "message": "$1이 가려져 있어 위치를 이동할 수 없습니다. 자막 가리기를 해제해 주세요"
+  },
+  "toastAiSyncFailed": {
+    "message": "AI 싱크 실패: $1"
+  },
+  "toastAiSyncDone": {
+    "message": "AI 자동 싱크 완료 · 저장됨 ($1)"
+  },
+  "toastOpenPanelShortcut": {
+    "message": "단축키($1)로 사이드 패널을 열어주세요"
+  },
+  "toastOpenPanelMenu": {
+    "message": "크롬 사이드 패널 메뉴 또는 chrome://extensions/shortcuts 단축키로 패널을 열어주세요"
+  },
+  "toastExtReloaded": {
+    "message": "확장이 새로고침되었습니다. 페이지를 새로고침해 주세요"
+  },
+  "toastOpenPanelGeneric": {
+    "message": "크롬 사이드 패널 메뉴 또는 확장 단축키로 패널을 열어주세요"
+  },
+  "toastBookmarkNoCues": {
+    "message": "로드된 자막이 없어 북마크할 수 없습니다"
+  },
+  "toastBookmarkNoCurrent": {
+    "message": "현재 재생 구간에 북마크할 자막이 없습니다"
+  },
+  "toastBookmarkAdded": {
+    "message": "★ 북마크 추가: \"$1\""
+  },
+  "toastBookmarkRemoved": {
+    "message": "☆ 북마크 해제: \"$1\""
+  },
+  "toastBookmarkFilterOff": {
+    "message": "북마크 필터 OFF (전체 자막 이동)"
+  },
+  "toastBookmarkNone": {
+    "message": "저장된 북마크가 없습니다$1"
+  },
+  "toastBookmarkAddHint": {
+    "message": " ($1 키로 북마크 추가)"
+  },
+  "toastBookmarkFilterOn": {
+    "message": "★ 북마크 필터 ON ($1개 · 북마크 구간 내 이동)"
+  },
+  "toastBookmarkNoTarget": {
+    "message": "이동할 북마크 자막이 없습니다"
+  },
+  "toastBookmarksClearedAll": {
+    "message": "북마크 $1개를 모두 삭제했습니다"
+  },
+  "toastHideToggle": {
+    "message": "$1 가리기 $2"
+  },
+  "toastHiddenCannotMove": {
+    "message": "자막이 가려져 있어 위치를 이동할 수 없습니다$1"
+  },
+  "toastUnhideKeyHint": {
+    "message": " ($1 키로 가리기 해제)"
+  },
+  "toastUnhideGenericHint": {
+    "message": ". 자막 가리기를 해제해 주세요"
+  },
+  "dirUp": {
+    "message": "위로"
+  },
+  "dirDown": {
+    "message": "아래로"
+  },
+  "toastPosBoth": {
+    "message": "자막 위치 $1 (주 $2% · 보조 $3%)"
+  },
+  "toastPosPrimary": {
+    "message": "주 자막 위치 $1 (하단 $2%)"
+  },
+  "toastPosSecondary": {
+    "message": "보조 자막 위치 $1 (하단 $2%)"
+  },
+  "toastSyncStep": {
+    "message": "자막 싱크 $1 (누적 $2)"
+  },
+  "toastSyncAlignedHere": {
+    "message": "현재 위치로 자막 싱크 맞춤 ($1)"
+  },
+  "toastSyncReset": {
+    "message": "원본 자막 싱크로 초기화되었습니다"
+  },
+  "chunkNoticeNoKey": {
+    "message": "청크 API 키 미입력 · 로컬 사전으로 동작 중"
+  },
+  "chunkNoticeAuthFail": {
+    "message": "청크 API 키 인증 실패 · 로컬 사전으로 전환됨"
+  },
+  "chunkNotice429Stop": {
+    "message": "청크 API 한도 초과(429) · 로컬 사전 적용"
+  },
+  "chunkNotice429": {
+    "message": "청크 API 요청 한도(429) 도달 · 로컬 사전 보완 적용"
+  },
+  "chunkNoticeDelay": {
+    "message": "청크 일부 구간 API 지연 · 로컬 사전 보완 적용"
+  },
+
+  "errApiAuth": {
+    "message": "API 키 인증 실패 ($1)$2"
+  },
+  "errApiBadRequest": {
+    "message": "요청 오류 (400)$1"
+  },
+  "errApiNotFound": {
+    "message": "선택한 모델을 찾을 수 없습니다 ($1)$2"
+  },
+  "errApiRateLimit": {
+    "message": "요청 한도 초과 (429)$1"
+  },
+  "errApiGeneric": {
+    "message": "Gemini API 오류 ($1)$2"
+  },
+  "errReqAborted": {
+    "message": "요청이 취소되었습니다."
+  },
+  "errReqTimeout": {
+    "message": "Gemini API 응답 시간이 초과되었습니다."
+  },
+  "errNetwork": {
+    "message": "네트워크 오류: $1"
+  },
+  "errServerBusy": {
+    "message": "Gemini 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해 주세요."
+  },
+  "errChunkKeyUnset": {
+    "message": "청크 API 키가 설정되지 않았습니다."
+  },
+  "errChunkReqFail": {
+    "message": "청크 분석 요청에 실패했습니다."
+  },
+  "errChunkAborted": {
+    "message": "청크 분석이 취소되었습니다."
+  },
+  "errChunkParse": {
+    "message": "청크 분석 JSON 응답 파싱 실패"
+  },
+  "errWordEmpty": {
+    "message": "조회할 단어가 비어 있습니다."
+  },
+  "errWordFail": {
+    "message": "단어 뜻 조회 실패"
+  },
+  "errWordParse": {
+    "message": "단어 뜻 JSON 응답 파싱 실패"
+  },
+  "errWordEmptyResp": {
+    "message": "단어 뜻 응답이 비어 있습니다."
+  },
+  "errInvalidSearchUrl": {
+    "message": "유효하지 않은 검색 URL입니다."
+  },
+  "errAiNeedKeyFirst": {
+    "message": "API 탭에서 Gemini API 키를 먼저 입력하고 저장해 주세요."
+  },
+  "errAiNeedKeyToUse": {
+    "message": "AI 자동 싱크를 사용하려면 먼저 Gemini API 키를 입력하고 저장해 주세요."
+  },
+  "errAiPausedDuringCapture": {
+    "message": "수집 중 일시정지 또는 탐색이 감지되었습니다. 재생 중에 다시 시도해 주세요."
+  },
+  "errAiNoNearbyCues": {
+    "message": "현재 구간 근처에 대사 자막이 없습니다. 대사가 나오는 구간에서 실행해 주세요."
+  },
+  "statusAiAnalyzingModel": {
+    "message": "$1 정밀 분석 중…"
+  },
+  "statusAiCapturingSec": {
+    "message": "오디오 샘플 수집 중 ($1초)…"
+  },
+  "errAiNoSpeechMatch": {
+    "message": "오디오에서 일치하는 대사를 찾지 못했습니다. 대사가 뚜렷한 구간에서 다시 시도해 주세요."
+  },
+  "errAiAlreadyRunning": {
+    "message": "AI 자동 싱크가 이미 실행 중입니다."
+  },
+  "errAiNotConnected": {
+    "message": "Disney+ 재생 화면과 연결되지 않았습니다."
+  },
+  "errAiWaitSubtitles": {
+    "message": "자막이 로드된 뒤 AI 자동 싱크를 실행해 주세요."
+  },
+  "errAiMustBePlaying": {
+    "message": "영상이 재생 중일 때 AI 자동 싱크를 실행할 수 있습니다."
+  },
+  "errAiNeedDisneyTab": {
+    "message": "Disney+ 재생 탭에서 실행해 주세요."
+  },
+  "errAiNoActiveDisneyTab": {
+    "message": "활성 Disney+ 탭을 찾을 수 없습니다."
+  },
+  "errAudioCaptureFail": {
+    "message": "오디오 캡처 실패: $1"
+  },
+  "errAudioCaptureStartFail": {
+    "message": "오디오 캡처 시작 실패: $1"
+  },
+  "errAudioNoTabTrack": {
+    "message": "탭 오디오가 포함되지 않았습니다. 공유 창에서 '탭 오디오 공유'를 켠 상태로 선택해 주세요."
+  },
+  "errAudioShareCancelled": {
+    "message": "탭 오디오 공유가 취소되었습니다."
+  },
+  "errAudioRecordFail": {
+    "message": "오디오 녹음 실패: $1"
+  },
+  "errAudioRecordGeneric": {
+    "message": "오디오 녹음에 실패했습니다."
+  },
+  "errAiSyncGeneric": {
+    "message": "AI 싱크 오류: $1"
+  },
+  "errChunkBatchGeneric": {
+    "message": "청크 배치 분석 오류: $1"
   }
 }

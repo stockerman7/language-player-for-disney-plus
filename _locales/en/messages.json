@@ -11,6 +11,12 @@
     "message": "Language Player for Disney+ (Toggle On/Off)",
     "description": "Toolbar icon tooltip."
   },
+  "actionTitleOn": {
+    "message": "Language Player for Disney+: ON (Click to turn off)"
+  },
+  "actionTitleOff": {
+    "message": "Language Player for Disney+: OFF (Click to turn on)"
+  },
   "cmdToggleExtension": {
     "message": "Toggle extension On/Off",
     "description": "Shortcut description for toggling the extension."
@@ -22,5 +28,878 @@
   "cmdRunAiSync": {
     "message": "Run AI Auto-Sync (0.01s precision)",
     "description": "Shortcut description for running AI Auto-Sync."
+  },
+  "ctxSearchGoogleImages": {
+    "message": "Search Google Images for '%s'"
+  },
+
+  "hdrToggleTitle": {
+    "message": "Toggle extension On/Off (chrome://extensions/shortcuts)"
+  },
+  "hdrToggleAria": {
+    "message": "Toggle extension On/Off"
+  },
+  "hdrAiSyncLabel": {
+    "message": "AI Sync"
+  },
+  "hdrAiSyncTitle": {
+    "message": "Gemini AI Auto-Sync On/Off (0.01s precision)"
+  },
+  "hdrAiSyncAria": {
+    "message": "Toggle AI Auto-Sync"
+  },
+  "hdrAiChunkLabel": {
+    "message": "AI Chunk"
+  },
+  "hdrAiChunkTitle": {
+    "message": "English AI Chunk analysis, hover lookup & click 1-shot replay On/Off"
+  },
+  "hdrAiChunkAria": {
+    "message": "Toggle AI Chunk Mode"
+  },
+  "navMenuAria": {
+    "message": "Language Player menu"
+  },
+  "tabSubtitles": {
+    "message": "Subtitles"
+  },
+  "tabStyle": {
+    "message": "Style"
+  },
+  "tabHotkeys": {
+    "message": "Hotkeys"
+  },
+  "tabApi": {
+    "message": "API"
+  },
+
+  "connChecking": {
+    "message": "Checking Disney+ tab…"
+  },
+  "connNotDisney": {
+    "message": "Not a Disney+ page"
+  },
+  "connWaiting": {
+    "message": "Waiting for Disney+ (try refreshing)"
+  },
+  "connIdle": {
+    "message": "Disney+ connected · Waiting for playback"
+  },
+  "connPausedExt": {
+    "message": "Disney+ connected · Paused (OFF)"
+  },
+  "connLive": {
+    "message": "Disney+ playing · Connected"
+  },
+  "footerHiddenTooltip": {
+    "message": "Overlay hidden only · Transcript & seek remain active"
+  },
+  "footerHiddenBoth": {
+    "message": "Both Hidden"
+  },
+  "footerHiddenPrimary": {
+    "message": "Primary Hidden"
+  },
+  "footerHiddenSecondary": {
+    "message": "Secondary Hidden"
+  },
+
+  "drawerOpenSidePanel": {
+    "message": "Open Language Player Side Panel"
+  },
+  "drawerChunkToggleAria": {
+    "message": "Toggle AI Chunk Mode"
+  },
+  "drawerChunkOnTitle": {
+    "message": "AI Chunk Mode ON (Click to turn off)"
+  },
+  "drawerChunkOffTitle": {
+    "message": "AI Chunk Mode OFF (Click to turn on)"
+  },
+
+  "slotPrimary": {
+    "message": "Primary"
+  },
+  "slotSecondary": {
+    "message": "Secondary"
+  },
+  "overlayDragBadgeInit": {
+    "message": "Drag $1 position"
+  },
+  "overlayDragBadgeLive": {
+    "message": "$1 position · $2%"
+  },
+  "overlayDragBadgeFull": {
+    "message": "$1 position · $2% (Drag up/down)"
+  },
+  "overlayPreviewText": {
+    "message": "$1 position preview subtitle"
+  },
+
+  "chunkPopupAria": {
+    "message": "Chunk meaning and lookup popup"
+  },
+  "chunkMeansTitle": {
+    "message": "Google English meaning search: \"$1 means\""
+  },
+  "chunkMeansAria": {
+    "message": "Search English meaning for $1"
+  },
+  "chunkImageTitle": {
+    "message": "Google Image search: \"$1\""
+  },
+  "chunkImageAria": {
+    "message": "Search Google Images for $1"
+  },
+
+  "subStatusWaiting": {
+    "message": "Waiting for subtitles$1"
+  },
+  "subStatusAiAnalyzing": {
+    "message": "$1 · AI Analyzing (AI)"
+  },
+  "subStatusLoading": {
+    "message": "$1 · Loading$2"
+  },
+  "subStatusError": {
+    "message": "$1 · Load error$2"
+  },
+  "subStatusAligned": {
+    "message": "$1 · Aligned$2"
+  },
+  "subStatusInherited": {
+    "message": "$1 · Inherited sync$2"
+  },
+  "subStatusEstimated": {
+    "message": "$1 · Estimated sync$2"
+  },
+  "subStatusReady": {
+    "message": "$1 · Ready$2"
+  },
+  "subFindPlaceholder": {
+    "message": "Search subtitles…"
+  },
+  "subFindAria": {
+    "message": "Search subtitle text"
+  },
+  "subFindPrevTitle": {
+    "message": "Previous match (Shift+Enter)"
+  },
+  "subFindPrevAria": {
+    "message": "Previous match"
+  },
+  "subFindNextTitle": {
+    "message": "Next match (Enter)"
+  },
+  "subFindNextAria": {
+    "message": "Next match"
+  },
+  "subFindCloseTitle": {
+    "message": "Close search (Esc)"
+  },
+  "subFindCloseAria": {
+    "message": "Close search"
+  },
+  "subFindToggleTitle": {
+    "message": "Search subtitles (⌘F / Ctrl+F)"
+  },
+  "subFindToggleAria": {
+    "message": "Search subtitles"
+  },
+  "subStarFilterAria": {
+    "message": "Show bookmarked subtitles only"
+  },
+  "subStarFilterTitleOff": {
+    "message": "Show bookmarks only ($1)$2"
+  },
+  "subStarFilterTitleOn": {
+    "message": "Show all subtitles ($1 bookmarks)$2"
+  },
+  "subStarClearHint": {
+    "message": " · Alt/Opt+Click: Clear all"
+  },
+  "subListOptions": {
+    "message": "List options"
+  },
+  "subShowSecondary": {
+    "message": "Show secondary"
+  },
+  "subAiBtnCapturing": {
+    "message": "Capturing…"
+  },
+  "subAiBtnAnalyzing": {
+    "message": "Analyzing…"
+  },
+  "subAiBtnRetry": {
+    "message": "Retry"
+  },
+  "subAiBtnRetryTitle": {
+    "message": "Click to retry AI Auto-Sync"
+  },
+  "subAiBtnSynced": {
+    "message": "AI Sync $1"
+  },
+  "subAiBtnResyncTitle": {
+    "message": "Click to re-run AI Auto-Sync at current time"
+  },
+  "subAiBtnAllowAudio": {
+    "message": "Allow Audio"
+  },
+  "subAiBtnAllowAudioTitle": {
+    "message": "Grant 1-time tab audio access in this browser session to run automatically on future episodes"
+  },
+  "subAiBtnRun": {
+    "message": "Run AI Sync"
+  },
+  "subAiBtnRunTitle": {
+    "message": "Click to run AI Auto-Sync at current time"
+  },
+  "subStarAdd": {
+    "message": "Add bookmark"
+  },
+  "subStarRemove": {
+    "message": "Remove bookmark"
+  },
+  "subCueSyncTitle": {
+    "message": "Align all subtitles to current video time using this line"
+  },
+  "subCueSyncAria": {
+    "message": "Sync subtitles to this line"
+  },
+  "subOrigTimeTitle": {
+    "message": "Original timeline"
+  },
+  "subEmptyLoading": {
+    "message": "Loading subtitles…"
+  },
+  "subEmptyNone": {
+    "message": "No primary subtitles detected yet.\nSubtitles will load automatically once playback starts."
+  },
+  "subEmptyBookmarks": {
+    "message": "No bookmarked subtitles yet.\nClick the ☆ icon on any line to save it."
+  },
+  "noticeChunkPriority": {
+    "message": "Analyzing current chunks…"
+  },
+  "noticeChunkBackground": {
+    "message": "Analyzing upcoming chunks…"
+  },
+  "noticeAiCapturing": {
+    "message": "Capturing audio for AI Sync…"
+  },
+  "noticeAiAnalyzing": {
+    "message": "Analyzing AI Sync…"
+  },
+  "noticeManualSync": {
+    "message": "Manual sync offset $1"
+  },
+  "noticeDismissAria": {
+    "message": "Dismiss notification"
+  },
+  "btnReset": {
+    "message": "Reset"
+  },
+
+  "styleSubtabAria": {
+    "message": "Choose subtitle track"
+  },
+  "styleForcedTag": {
+    "message": "[Forced]"
+  },
+  "styleHideSub": {
+    "message": "Hide subtitles"
+  },
+  "styleHideSubAria": {
+    "message": "Hide $1 subtitles"
+  },
+  "styleLangLabel": {
+    "message": "Subtitle language"
+  },
+  "stylePosLabel": {
+    "message": "Vertical position"
+  },
+  "styleDragBtn": {
+    "message": "Adjust position on video"
+  },
+  "styleDragDone": {
+    "message": "Done adjusting position"
+  },
+  "styleScaleLabel": {
+    "message": "Font size"
+  },
+  "styleColorLabel": {
+    "message": "Text color"
+  },
+  "styleWeightLabel": {
+    "message": "Font weight"
+  },
+  "styleShadowLabel": {
+    "message": "Shadow strength"
+  },
+  "styleShadowOff": {
+    "message": "Off (0)"
+  },
+  "styleShadowLevel": {
+    "message": "Level $1"
+  },
+  "styleBgOpacityLabel": {
+    "message": "Background opacity"
+  },
+  "styleWrapLabel": {
+    "message": "Line wrap"
+  },
+  "styleWrapSingle": {
+    "message": "Single line"
+  },
+  "styleWrapMulti": {
+    "message": "Multi-line"
+  },
+  "styleTrackNone": {
+    "message": "Off"
+  },
+  "styleTrackWaiting": {
+    "message": "No subtitle tracks detected (waiting)"
+  },
+  "styleStatusOff": {
+    "message": "$1 · Off"
+  },
+  "styleStatusHidden": {
+    "message": "$1 · Hidden"
+  },
+  "styleStatusShown": {
+    "message": "$1 · Visible"
+  },
+
+  "hkGroupNav": {
+    "message": "Subtitle Navigation"
+  },
+  "hkPrev": {
+    "message": "Previous subtitle"
+  },
+  "hkRepeat": {
+    "message": "Repeat subtitle"
+  },
+  "hkNext": {
+    "message": "Next subtitle"
+  },
+  "hkGroupBookmark": {
+    "message": "Bookmarks"
+  },
+  "hkToggleBookmark": {
+    "message": "Bookmark current subtitle"
+  },
+  "hkToggleBookmarkFilter": {
+    "message": "Bookmark filter On/Off"
+  },
+  "hkGroupHide": {
+    "message": "Hide Subtitles"
+  },
+  "hkHidePrimary": {
+    "message": "Hide primary subtitle On/Off"
+  },
+  "hkHideSecondary": {
+    "message": "Hide secondary subtitle On/Off"
+  },
+  "hkGroupPos": {
+    "message": "Subtitle Position"
+  },
+  "hkMoveUp": {
+    "message": "Move subtitles up (+2%)"
+  },
+  "hkMoveDown": {
+    "message": "Move subtitles down (-2%)"
+  },
+  "hkGroupSync": {
+    "message": "Subtitle Sync"
+  },
+  "hkSyncBack01": {
+    "message": "Sync -0.1s (earlier)"
+  },
+  "hkSyncFwd01": {
+    "message": "Sync +0.1s (later)"
+  },
+  "hkSyncBack001": {
+    "message": "Sync -0.01s (fine earlier)"
+  },
+  "hkSyncFwd001": {
+    "message": "Sync +0.01s (fine later)"
+  },
+  "hkSyncReset": {
+    "message": "Reset sync (original)"
+  },
+  "hkTipTitle": {
+    "message": "IME-Independent Keys: "
+  },
+  "hkTipLine1Pre": {
+    "message": "Shortcuts use physical key codes ("
+  },
+  "hkTipLine1Post": {
+    "message": ") regardless of keyboard input language."
+  },
+  "hkTipLine2Pre": {
+    "message": "Only enabled shortcuts are captured; Disney+ defaults such as "
+  },
+  "hkTipLine2Post": {
+    "message": " stay untouched."
+  },
+  "hkToggleAria": {
+    "message": "Enable $1 shortcut"
+  },
+  "hkBtnEdit": {
+    "message": "Edit"
+  },
+  "hkBtnRecording": {
+    "message": "Press key (ESC)"
+  },
+  "hkConflictDefault": {
+    "message": "Default key ($1) is already assigned to '$2'."
+  },
+  "hkConflictUsed": {
+    "message": "Key conflict: '$1' ($2) is already used by '$3'."
+  },
+
+  "apiGetKeyLink": {
+    "message": "Get API Key"
+  },
+  "apiGetKeyTitle": {
+    "message": "Get a Gemini API key in Google AI Studio"
+  },
+  "apiSubtabAria": {
+    "message": "Choose API settings section"
+  },
+  "apiAiSyncCardTitle": {
+    "message": "AI Sync API Settings"
+  },
+  "apiChunkCardTitle": {
+    "message": "AI Chunk API Settings"
+  },
+  "apiKeyLabel": {
+    "message": "Gemini API Key"
+  },
+  "apiKeySaved": {
+    "message": "Saved"
+  },
+  "apiKeyUnset": {
+    "message": "Not set"
+  },
+  "apiModelLabel": {
+    "message": "Model"
+  },
+  "apiBtnSave": {
+    "message": "Save"
+  },
+  "apiBtnTest": {
+    "message": "Test Connection"
+  },
+  "apiBtnTesting": {
+    "message": "Testing…"
+  },
+  "apiAiStatusCardTitle": {
+    "message": "AI Auto-Sync Status"
+  },
+  "apiAiStatusIdle": {
+    "message": "Idle · Turn on the top AI Sync switch or click below to run."
+  },
+  "apiAiStatusOff": {
+    "message": "AI Auto-Sync is off (turn on the top AI Sync switch to re-apply)"
+  },
+  "apiAiStatusCapturing": {
+    "message": "Capturing audio sample (8.5s)…"
+  },
+  "apiAiStatusAnalyzing": {
+    "message": "Analyzing audio with Gemini…"
+  },
+  "apiAiStatusError": {
+    "message": "Error: $1"
+  },
+  "apiAiStatusApplied": {
+    "message": "Active ($1) · AI Sync $2"
+  },
+  "apiRunAiSyncBtn": {
+    "message": "Run AI Auto-Sync Now (0.01s)"
+  },
+  "apiRunAiSyncBusy": {
+    "message": "Analyzing AI Sync…"
+  },
+  "apiAiTipHowTitle": {
+    "message": "How it works: "
+  },
+  "apiAiTipHowBody": {
+    "message": "Samples 8.5 seconds of Disney+ tab audio without interruption and combines Gemini audio analysis with 300–3400Hz voice energy onset detection (10ms) to align subtitle timing."
+  },
+  "apiAiTipSecTitle": {
+    "message": "Privacy: "
+  },
+  "apiAiTipSecBody": {
+    "message": "Your API key stays strictly in local browser storage (chrome.storage.local) and is sent only to Google's official Gemini API."
+  },
+  "apiChunkOptCardTitle": {
+    "message": "Pre-Analysis & Search Tab Options"
+  },
+  "apiChunkAutoLabel": {
+    "message": "Auto pre-analyze upcoming chunks (2–3 min window)"
+  },
+  "apiSearchTabLabel": {
+    "message": "Search tab behavior"
+  },
+  "apiSearchTabReuse": {
+    "message": "Reuse 1 Search Tab"
+  },
+  "apiSearchTabNew": {
+    "message": "Open New Tab"
+  },
+  "apiClearCacheBtn": {
+    "message": "Reset Chunk Cache"
+  },
+  "apiClearCacheBusy": {
+    "message": "Resetting…"
+  },
+  "apiChunkTipHowTitle": {
+    "message": "How it works: "
+  },
+  "apiChunkTipHowBody": {
+    "message": "Analyzes ~60 cues (2–3 min) ahead using a sliding window to minimize API usage. Analyzed episodes are cached locally so reloads and rewatches use 0 API calls."
+  },
+  "apiChunkTipHoverTitle": {
+    "message": "Hover tips: "
+  },
+  "apiChunkTipHoverBody": {
+    "message": "Hover underlined chunks (phrasal verbs, idioms, cultural icons) for instant definitions. Hold Alt(Option)+Hover to look up & add any word as a chunk, or Shift+Hover to remove an unwanted chunk."
+  },
+  "apiChunkTipFallbackTitle": {
+    "message": "Independent & offline fallback: "
+  },
+  "apiChunkTipFallbackBody": {
+    "message": "The Chunk API key is stored separately from AI Sync. Without a key or when quota is reached, a built-in phrasal verb & idiom dictionary keeps Chunk Mode working."
+  },
+  "apiChunkTipCacheWarnTitle": {
+    "message": "Cache reset warning: "
+  },
+  "apiChunkTipCacheWarnBody": {
+    "message": "Resetting the chunk cache deletes saved episode analyses, causing API calls (and RPM/RPD quota) to be consumed again when rewatching those episodes."
+  },
+  "apiKeyShow": {
+    "message": "Show API key"
+  },
+  "apiKeyHide": {
+    "message": "Hide API key"
+  },
+  "apiFeedbackSaved": {
+    "message": "API key and model settings saved."
+  },
+  "apiFeedbackCleared": {
+    "message": "API key cleared."
+  },
+  "apiFeedbackChunkSaved": {
+    "message": "Chunk API key and model settings saved."
+  },
+  "apiFeedbackChunkCleared": {
+    "message": "Chunk API key cleared (using built-in dictionary fallback)."
+  },
+  "apiFeedbackEnterKey": {
+    "message": "Please enter your Gemini API key first."
+  },
+  "apiFeedbackEnterChunkKey": {
+    "message": "Please enter your Chunk Gemini API key first."
+  },
+  "apiFeedbackEnterAndSaveKey": {
+    "message": "Please enter and save your Gemini API key first."
+  },
+  "apiFeedbackTesting": {
+    "message": "Checking connection to $1…"
+  },
+  "apiFeedbackTestOk": {
+    "message": "Connected · $1 ($2ms)"
+  },
+  "apiFeedbackTestFail": {
+    "message": "Connection test failed."
+  },
+  "apiFeedbackCacheCleared": {
+    "message": "Saved chunk cache has been reset."
+  },
+  "apiFeedbackAiDone": {
+    "message": "Synced · AI Sync $1 ($2 lines matched)"
+  },
+
+  "modelAiTranscribeLabel": {
+    "message": "Gemini 3.5 Transcribe (Default · Best word-level precision)"
+  },
+  "modelAiTranscribeDesc": {
+    "message": "Dedicated speech model with word timestamps · auto multimodal fallback if unmatched"
+  },
+  "modelAiFlash36Label": {
+    "message": "Gemini 3.6 Flash (Balanced accuracy)"
+  },
+  "modelAiFlash36Desc": {
+    "message": "High accuracy in noisy scenes or overlapping dialogue"
+  },
+  "modelAiFlashLite35Label": {
+    "message": "Gemini 3.5 Flash-Lite (Fast & low cost)"
+  },
+  "modelAiFlashLite35Desc": {
+    "message": "Fastest and most economical multimodal audio model"
+  },
+  "modelAiFlashLite31Label": {
+    "message": "Gemini 3.1 Flash-Lite (Ultra-lightweight)"
+  },
+  "modelAiFlashLite31Desc": {
+    "message": "Optimized for lightweight frequent requests"
+  },
+  "modelAiHydrogenLabel": {
+    "message": "Gemini 4 Hydrogen (Next-gen balanced)"
+  },
+  "modelAiHydrogenDesc": {
+    "message": "Next-generation Gemini 4 multimodal audio analysis"
+  },
+  "modelChunkFlashLite35Label": {
+    "message": "Gemini 3.5 Flash-Lite (Default · Fast & low cost)"
+  },
+  "modelChunkFlashLite35Desc": {
+    "message": "Latest ultra-light model optimized for English subtitle chunk batch analysis"
+  },
+  "modelChunkFlashLite31Label": {
+    "message": "Gemini 3.1 Flash-Lite (Lightweight high-throughput)"
+  },
+  "modelChunkFlashLite31Desc": {
+    "message": "Lightweight model suited for continuous subtitle batching"
+  },
+  "modelChunkFlash36Label": {
+    "message": "Gemini 3.6 Flash (High precision)"
+  },
+  "modelChunkFlash36Desc": {
+    "message": "Extracts nuanced idioms and conversational expressions more accurately"
+  },
+
+  "toastChunkOff": {
+    "message": "AI Chunk Mode OFF"
+  },
+  "toastChunkOnNoKey": {
+    "message": "AI Chunk Mode ON · Add a Chunk API key for AI analysis (using built-in dictionary)"
+  },
+  "toastChunkOn": {
+    "message": "AI Chunk Mode ON"
+  },
+  "toastChunkCacheCleared": {
+    "message": "Chunk cache cleared"
+  },
+  "toastHiddenCannotMoveSlot": {
+    "message": "$1 subtitles are hidden. Unhide them to adjust position."
+  },
+  "toastAiSyncFailed": {
+    "message": "AI Sync failed: $1"
+  },
+  "toastAiSyncDone": {
+    "message": "AI Auto-Sync complete · Saved ($1)"
+  },
+  "toastOpenPanelShortcut": {
+    "message": "Press $1 to open the Side Panel"
+  },
+  "toastOpenPanelMenu": {
+    "message": "Open the Side Panel via Chrome's menu or chrome://extensions/shortcuts"
+  },
+  "toastExtReloaded": {
+    "message": "Extension updated. Please refresh this page."
+  },
+  "toastOpenPanelGeneric": {
+    "message": "Open the Side Panel via Chrome's menu or extension shortcut"
+  },
+  "toastBookmarkNoCues": {
+    "message": "No subtitles loaded to bookmark"
+  },
+  "toastBookmarkNoCurrent": {
+    "message": "No active subtitle at the current time to bookmark"
+  },
+  "toastBookmarkAdded": {
+    "message": "★ Bookmarked: \"$1\""
+  },
+  "toastBookmarkRemoved": {
+    "message": "☆ Removed bookmark: \"$1\""
+  },
+  "toastBookmarkFilterOff": {
+    "message": "Bookmark filter OFF (all subtitles)"
+  },
+  "toastBookmarkNone": {
+    "message": "No saved bookmarks$1"
+  },
+  "toastBookmarkAddHint": {
+    "message": " (Press $1 to bookmark)"
+  },
+  "toastBookmarkFilterOn": {
+    "message": "★ Bookmark filter ON ($1 saved)"
+  },
+  "toastBookmarkNoTarget": {
+    "message": "No bookmarked subtitles to jump to"
+  },
+  "toastBookmarksClearedAll": {
+    "message": "Cleared all $1 bookmarks"
+  },
+  "toastHideToggle": {
+    "message": "Hide $1 subtitles $2"
+  },
+  "toastHiddenCannotMove": {
+    "message": "Subtitles are hidden and cannot be moved$1"
+  },
+  "toastUnhideKeyHint": {
+    "message": " (Press $1 to unhide)"
+  },
+  "toastUnhideGenericHint": {
+    "message": ". Please unhide subtitles first."
+  },
+  "dirUp": {
+    "message": "up"
+  },
+  "dirDown": {
+    "message": "down"
+  },
+  "toastPosBoth": {
+    "message": "Moved subtitles $1 (Primary $2% · Secondary $3%)"
+  },
+  "toastPosPrimary": {
+    "message": "Moved primary subtitle $1 (Bottom $2%)"
+  },
+  "toastPosSecondary": {
+    "message": "Moved secondary subtitle $1 (Bottom $2%)"
+  },
+  "toastSyncStep": {
+    "message": "Subtitle sync $1 (Total $2)"
+  },
+  "toastSyncAlignedHere": {
+    "message": "Aligned subtitle to current time ($1)"
+  },
+  "toastSyncReset": {
+    "message": "Subtitle sync reset to original"
+  },
+  "chunkNoticeNoKey": {
+    "message": "Chunk API key not set · Using built-in dictionary"
+  },
+  "chunkNoticeAuthFail": {
+    "message": "Chunk API key invalid · Switched to built-in dictionary"
+  },
+  "chunkNotice429Stop": {
+    "message": "Chunk API quota reached (429) · Using built-in dictionary"
+  },
+  "chunkNotice429": {
+    "message": "Chunk API rate limit (429) · Supplemented with local dict"
+  },
+  "chunkNoticeDelay": {
+    "message": "Chunk API delayed · Supplemented with local dict"
+  },
+
+  "errApiAuth": {
+    "message": "API key authentication failed ($1)$2"
+  },
+  "errApiBadRequest": {
+    "message": "Bad request (400)$1"
+  },
+  "errApiNotFound": {
+    "message": "Selected model not found ($1)$2"
+  },
+  "errApiRateLimit": {
+    "message": "Rate limit exceeded (429)$1"
+  },
+  "errApiGeneric": {
+    "message": "Gemini API error ($1)$2"
+  },
+  "errReqAborted": {
+    "message": "Request was cancelled."
+  },
+  "errReqTimeout": {
+    "message": "Gemini API request timed out."
+  },
+  "errNetwork": {
+    "message": "Network error: $1"
+  },
+  "errServerBusy": {
+    "message": "Gemini servers are temporarily busy. Please try again shortly."
+  },
+  "errChunkKeyUnset": {
+    "message": "Chunk API key is not configured."
+  },
+  "errChunkReqFail": {
+    "message": "Chunk analysis request failed."
+  },
+  "errChunkAborted": {
+    "message": "Chunk analysis was cancelled."
+  },
+  "errChunkParse": {
+    "message": "Failed to parse chunk JSON response."
+  },
+  "errWordEmpty": {
+    "message": "No word provided for lookup."
+  },
+  "errWordFail": {
+    "message": "Failed to look up word meaning."
+  },
+  "errWordParse": {
+    "message": "Failed to parse word meaning JSON response."
+  },
+  "errWordEmptyResp": {
+    "message": "Word meaning response was empty."
+  },
+  "errInvalidSearchUrl": {
+    "message": "Invalid search URL."
+  },
+  "errAiNeedKeyFirst": {
+    "message": "Please enter and save your Gemini API key in the API tab first."
+  },
+  "errAiNeedKeyToUse": {
+    "message": "Enter and save a Gemini API key first to use AI Auto-Sync."
+  },
+  "errAiPausedDuringCapture": {
+    "message": "Pause or seek detected during capture. Please retry during playback."
+  },
+  "errAiNoNearbyCues": {
+    "message": "No dialogue subtitles near the current time. Try again during speech."
+  },
+  "statusAiAnalyzingModel": {
+    "message": "Analyzing with $1…"
+  },
+  "statusAiCapturingSec": {
+    "message": "Capturing audio sample ($1s)…"
+  },
+  "errAiNoSpeechMatch": {
+    "message": "No matching dialogue found in audio. Try again during clear speech."
+  },
+  "errAiAlreadyRunning": {
+    "message": "AI Auto-Sync is already running."
+  },
+  "errAiNotConnected": {
+    "message": "Not connected to a Disney+ playback screen."
+  },
+  "errAiWaitSubtitles": {
+    "message": "Please wait for subtitles to load before running AI Auto-Sync."
+  },
+  "errAiMustBePlaying": {
+    "message": "AI Auto-Sync can only run while the video is playing."
+  },
+  "errAiNeedDisneyTab": {
+    "message": "Please run from an active Disney+ playback tab."
+  },
+  "errAiNoActiveDisneyTab": {
+    "message": "No active Disney+ tab found."
+  },
+  "errAudioCaptureFail": {
+    "message": "Audio capture failed: $1"
+  },
+  "errAudioCaptureStartFail": {
+    "message": "Failed to start audio capture: $1"
+  },
+  "errAudioNoTabTrack": {
+    "message": "Tab audio was not shared. Please enable 'Share tab audio' in the prompt."
+  },
+  "errAudioShareCancelled": {
+    "message": "Tab audio sharing was cancelled."
+  },
+  "errAudioRecordFail": {
+    "message": "Audio recording failed: $1"
+  },
+  "errAudioRecordGeneric": {
+    "message": "Audio recording failed."
+  },
+  "errAiSyncGeneric": {
+    "message": "AI Sync error: $1"
+  },
+  "errChunkBatchGeneric": {
+    "message": "Chunk batch error: $1"
   }
 }

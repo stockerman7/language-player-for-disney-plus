@@ -4,6 +4,7 @@
 
 import { SHADOW_MAP, WEIGHT_MAP } from '../storage/settings.js';
 import { mapChunksToTokens, tokenizeSubtitleText } from '../core/chunk-engine.js';
+import { t } from '../core/i18n.js';
 import { extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
 import { ChunkHoverPopup } from './chunk-popup.js';
 
@@ -79,6 +80,7 @@ export class SubtitleOverlay {
     getCueChunks = null,
     getCachedWordMeaning = null,
     onLookupWord = null,
+    onRemoveChunk = null,
     onHoverPause = null,
     onHoverResume = null,
     onSearchLookup = null,
@@ -88,11 +90,13 @@ export class SubtitleOverlay {
     this._getCueChunks = getCueChunks;
     this._getCachedWordMeaning = getCachedWordMeaning;
     this._onLookupWord = onLookupWord;
+    this._onRemoveChunk = onRemoveChunk;
     this._onHoverPause = onHoverPause;
     this._onHoverResume = onHoverResume;
     this._onSearchLookup = onSearchLookup;
     this._onReplayCue = onReplayCue;
     this._wordLookupSeq = 0;
+    this._pendingChunkRefresh = false;
 
     this._dragSlot = null;
     this._isDragging = false;
@@ -121,8 +125,8 @@ export class SubtitleOverlay {
     this._container.className = 'dlp-overlay-container';
 
     this._layers = {
-      primary: this._createLayer('primary', '주 자막'),
-      secondary: this._createLayer('secondary', '보조 자막'),
+      primary: this._createLayer('primary', t('slotPrimary', undefined, 'Primary')),
+      secondary: this._createLayer('secondary', t('slotSecondary', undefined, 'Secondary')),
     };
 
     this._container.appendChild(this._layers.secondary.el);
@@ -197,17 +201,29 @@ export class SubtitleOverlay {
         return;
       }
       this._lastHoveredTokenEl = target;
+      if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (this._removeHoveredChunkFromTokenEl(target)) {
+          return;
+        }
+      }
       this._handleTokenPointerOver(target, { forceSingleWord: Boolean(e.altKey) });
     });
 
-    // Pressing Alt/Option while hovering ANY word (even inside a chunk like "bathtub" in "turn that bathtub into")
-    // immediately peeks at that individual word; releasing Alt while still on a chunk word snaps right back to the chunk!
+    // Pressing Alt/Option while hovering ANY word peeks & promotes that word as a chunk;
+    // pressing Shift while hovering an existing chunk immediately removes it.
     this._onAltKeyDown = (e) => {
-      if (e.key !== 'Alt' || e.repeat) return;
+      if (e.repeat) return;
       if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
         return;
       }
       if (!textEl.contains(this._lastHoveredTokenEl)) return;
+
+      if (e.key === 'Shift' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        this._removeHoveredChunkFromTokenEl(this._lastHoveredTokenEl);
+        return;
+      }
+
+      if (e.key !== 'Alt') return;
       const resolved = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
         forceSingleWord: true,
       });
@@ -313,6 +329,8 @@ export class SubtitleOverlay {
     if (forceSingleWord && tok && tok.type === 'word') {
       return {
         key: `word:${tokIdx}`,
+        tokenIdx: tokIdx,
+        isInsideChunk: Number.isFinite(chunkIdx) && chunkIdx >= 0,
         elements: [tokenEl],
         data: {
           kind: 'word',
@@ -340,6 +358,42 @@ export class SubtitleOverlay {
     }
 
     return null;
+  }
+
+  _removeHoveredChunkFromTokenEl(tokenEl) {
+    if (!tokenEl || !this._onRemoveChunk) return false;
+    const tokIdx = Number(tokenEl.dataset.tokenIdx);
+    const chunkIdx = Number(tokenEl.dataset.chunkIdx);
+    if (!Number.isFinite(chunkIdx) || chunkIdx < 0 || chunkIdx >= this._matchedChunks.length) {
+      return false;
+    }
+    const cue = this._activeCues.primary;
+    const chunk = this._matchedChunks[chunkIdx];
+    if (!cue || !chunk) return false;
+
+    const removed = this._onRemoveChunk({
+      cue,
+      chunk: { surface: chunk.surface, baseForm: chunk.baseForm },
+    });
+    if (!removed) return false;
+
+    this._wordLookupSeq += 1;
+    this._clearDwellTimer();
+    this._pendingTargetKey = '';
+    this._activeHoverKey = '';
+    this._clearActiveHighlights();
+    this._popup.hide();
+    this.refreshChunks({ force: true });
+
+    if (
+      this._pointerOverPrimaryZone &&
+      Number.isFinite(tokIdx) &&
+      tokIdx >= 0 &&
+      this._renderedTokenEls[tokIdx]
+    ) {
+      this._lastHoveredTokenEl = this._renderedTokenEls[tokIdx];
+    }
+    return true;
   }
 
   _handleTokenPointerOver(tokenEl, { forceSingleWord = false } = {}) {
@@ -387,6 +441,47 @@ export class SubtitleOverlay {
     if (resolved.data.kind === 'word') {
       const cue = this._activeCues.primary;
       const word = resolved.data.word;
+      const isInsideChunk = Boolean(resolved.isInsideChunk);
+      const tokenIdx = Number(resolved.tokenIdx);
+
+      const applyPromotedChunkIfStillHovered = (lookupSeq, hoverKey) => {
+        if (this._activeCues.primary?.id === cue?.id) {
+          this.refreshChunks({ force: true });
+        }
+        if (
+          lookupSeq !== this._wordLookupSeq ||
+          hoverKey !== this._activeHoverKey ||
+          !this._popup.isVisible() ||
+          this._activeCues.primary?.id !== cue?.id
+        ) {
+          return false;
+        }
+        const freshTokEl =
+          Number.isFinite(tokenIdx) && tokenIdx >= 0 ? this._renderedTokenEls[tokenIdx] : null;
+        if (!freshTokEl) return false;
+        if (this._pointerOverPrimaryZone) {
+          this._lastHoveredTokenEl = freshTokEl;
+        }
+        const promotedTarget = this._resolveTargetFromTokenEl(freshTokEl, {
+          forceSingleWord: false,
+        });
+        if (!promotedTarget || promotedTarget.data.kind !== 'chunk') {
+          return false;
+        }
+        this._clearActiveHighlights();
+        for (const el of promotedTarget.elements) {
+          el.classList.add('is-hover-active');
+        }
+        this._activeHoverTokenEls = promotedTarget.elements;
+        this._activeHoverKey = promotedTarget.key;
+        const promotedRect = unionRects(promotedTarget.elements) || anchorRect;
+        this._popup.show({
+          anchorRect: promotedRect,
+          data: promotedTarget.data,
+        });
+        return true;
+      };
+
       const cached = this._getCachedWordMeaning
         ? this._getCachedWordMeaning({ word, cue })
         : null;
@@ -402,6 +497,15 @@ export class SubtitleOverlay {
             loading: false,
           },
         });
+        if (!isInsideChunk && this._onLookupWord) {
+          const lookupSeq = ++this._wordLookupSeq;
+          const hoverKey = resolved.key;
+          Promise.resolve(this._onLookupWord({ word, cue, isInsideChunk: false })).then((res) => {
+            if (res && res.ok && res.promoted) {
+              applyPromotedChunkIfStillHovered(lookupSeq, hoverKey);
+            }
+          });
+        }
         return;
       }
 
@@ -414,7 +518,12 @@ export class SubtitleOverlay {
         const lookupSeq = ++this._wordLookupSeq;
         const hoverKey = resolved.key;
         (async () => {
-          const res = await this._onLookupWord({ word, cue });
+          const res = await this._onLookupWord({ word, cue, isInsideChunk });
+          if (res && res.ok && res.promoted) {
+            if (applyPromotedChunkIfStillHovered(lookupSeq, hoverKey)) {
+              return;
+            }
+          }
           if (
             lookupSeq !== this._wordLookupSeq ||
             hoverKey !== this._activeHoverKey ||
@@ -488,6 +597,12 @@ export class SubtitleOverlay {
     this._searchClickedInSession = false;
     this._replayTriggeredInSession = false;
 
+    if (this._pendingChunkRefresh) {
+      this._pendingChunkRefresh = false;
+      this._renderedPrimarySignature = '';
+      this._renderSlot('primary');
+    }
+
     if (canResume && this._onHoverResume) {
       this._onHoverResume();
     }
@@ -499,7 +614,7 @@ export class SubtitleOverlay {
 
     const badge = document.createElement('div');
     badge.className = 'dlp-drag-badge';
-    badge.textContent = `${label} 위치 드래그`;
+    badge.textContent = t('overlayDragBadgeInit', [label], 'Drag $1 position');
 
     const textEl = document.createElement('div');
     textEl.className = 'dlp-sub-text is-multi';
@@ -516,7 +631,7 @@ export class SubtitleOverlay {
       const pct = Math.round(((h - targetBottomY) / h) * 100);
       const clamped = Math.min(90, Math.max(0, pct));
       el.style.bottom = `${clamped}%`;
-      badge.textContent = `${label} 위치 · ${clamped}%`;
+      badge.textContent = t('overlayDragBadgeLive', [label, clamped], '$1 position · $2%');
       this._onChangeVerticalPos(slot, clamped);
     };
 
@@ -593,9 +708,14 @@ export class SubtitleOverlay {
     this._resolveVerticalOverlap();
   }
 
-  refreshChunks() {
-    // Avoid disrupting DOM mid-hover; re-render once hover closes or immediately when idle
-    if (this._hoverSessionActive) return;
+  refreshChunks({ force = false } = {}) {
+    // Avoid disrupting DOM mid-hover unless explicitly forced (e.g. Opt+Hover word promotion);
+    // defer background batch refreshes and flush immediately when hover ends.
+    if (this._hoverSessionActive && !force) {
+      this._pendingChunkRefresh = true;
+      return;
+    }
+    this._pendingChunkRefresh = false;
     this._renderedPrimarySignature = '';
     this._renderSlot('primary');
   }
@@ -681,7 +801,8 @@ export class SubtitleOverlay {
         ? cached.chunks
         : extractFallbackChunksForText(formatted);
 
-    const sig = `${cue.id || ''}|${formatted}|${cached?.source || 'fb'}|${chunks.length}`;
+    const chunkKey = chunks.map((c) => `${c.surface}:${c.baseForm || ''}`).join('\x1f');
+    const sig = `${cue.id || ''}|${formatted}|${cached?.source || 'fb'}|${chunkKey}`;
     if (sig === this._renderedPrimarySignature) {
       return;
     }
@@ -733,7 +854,11 @@ export class SubtitleOverlay {
     const isDraggable = this._dragSlot === slot;
 
     layer.el.classList.toggle('is-draggable', isDraggable);
-    layer.badge.textContent = `${layer.label} 위치 · ${cfg.verticalPos}% (위/아래 드래그)`;
+    layer.badge.textContent = t(
+      'overlayDragBadgeFull',
+      [layer.label, cfg.verticalPos],
+      '$1 position · $2% (Drag up/down)'
+    );
 
     // Respect "자막 가리기" (hidden=true hides overlay while keeping Seek/list/chunk cache 100% active)
     if (cfg.hidden && !isDraggable) {
@@ -748,7 +873,7 @@ export class SubtitleOverlay {
     const displayText = cue
       ? cue.text
       : isDraggable
-        ? `${layer.label} 위치 미리보기 자막`
+        ? t('overlayPreviewText', [layer.label], '$1 position preview subtitle')
         : '';
 
     if (!displayText) {

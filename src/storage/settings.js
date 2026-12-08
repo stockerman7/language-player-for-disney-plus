@@ -1,5 +1,7 @@
 // Persistent user settings stored in chrome.storage.local.
 
+import { t } from '../core/i18n.js';
+
 export const STORAGE_KEY = 'dlp_settings_v1';
 
 export const WEIGHT_MAP = {
@@ -41,28 +43,52 @@ export const HOTKEY_ACTIONS = Object.keys(DEFAULT_HOTKEYS);
 export const GEMINI_MODELS = [
   {
     id: 'gemini-3.5-transcribe',
-    label: 'Gemini 3.5 Transcribe (기본 · 단어 타임스탬프 최고 정밀도)',
-    description: '단어 단위 타임스탬프(word timestamps) 전용 음성 모델 · 미일치 시 멀티모달 자동 보완',
+    get label() {
+      return t('modelAiTranscribeLabel', null, 'Gemini 3.5 Transcribe (Default · Best word-level precision)');
+    },
+    get description() {
+      return t(
+        'modelAiTranscribeDesc',
+        null,
+        'Dedicated speech model with word timestamps · auto multimodal fallback if unmatched'
+      );
+    },
   },
   {
     id: 'gemini-3.6-flash',
-    label: 'Gemini 3.6 Flash (고정밀 균형형)',
-    description: '복잡한 배경음·겹치는 대사 환경에 높은 정확도',
+    get label() {
+      return t('modelAiFlash36Label', null, 'Gemini 3.6 Flash (Balanced accuracy)');
+    },
+    get description() {
+      return t('modelAiFlash36Desc', null, 'High accuracy in noisy scenes or overlapping dialogue');
+    },
   },
   {
     id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (초고속 가성비)',
-    description: '가장 저렴하고 빠른 멀티모달 오디오 분석 모델',
+    get label() {
+      return t('modelAiFlashLite35Label', null, 'Gemini 3.5 Flash-Lite (Fast & low cost)');
+    },
+    get description() {
+      return t('modelAiFlashLite35Desc', null, 'Fastest and most economical multimodal audio model');
+    },
   },
   {
     id: 'gemini-3.1-flash-lite',
-    label: 'Gemini 3.1 Flash-Lite (초경량 고빈도)',
-    description: '가벼운 실시간 반복 요청에 최적화',
+    get label() {
+      return t('modelAiFlashLite31Label', null, 'Gemini 3.1 Flash-Lite (Ultra-lightweight)');
+    },
+    get description() {
+      return t('modelAiFlashLite31Desc', null, 'Optimized for lightweight frequent requests');
+    },
   },
   {
     id: 'gemini-4-hydrogen',
-    label: 'Gemini 4 Hydrogen (최신 차세대 균형형)',
-    description: '최신 Gemini 4 기반 멀티모달 정밀 분석',
+    get label() {
+      return t('modelAiHydrogenLabel', null, 'Gemini 4 Hydrogen (Next-gen balanced)');
+    },
+    get description() {
+      return t('modelAiHydrogenDesc', null, 'Next-generation Gemini 4 multimodal audio analysis');
+    },
   },
 ];
 
@@ -76,23 +102,38 @@ export const DEFAULT_AI_SYNC = {
 export const CHUNK_MODELS = [
   {
     id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (기본 · 초고속·초저비용)',
-    description: '영어 자막 청크·구동사 배치 분석에 최적화된 최신 초경량 모델',
+    get label() {
+      return t('modelChunkFlashLite35Label', null, 'Gemini 3.5 Flash-Lite (Default · Fast & low cost)');
+    },
+    get description() {
+      return t(
+        'modelChunkFlashLite35Desc',
+        null,
+        'Latest ultra-light model optimized for English subtitle chunk batch analysis'
+      );
+    },
   },
   {
     id: 'gemini-3.1-flash-lite',
-    label: 'Gemini 3.1 Flash-Lite (초경량 고빈도)',
-    description: '대량 자막 연속 배치 처리에 적합한 경량 모델',
+    get label() {
+      return t('modelChunkFlashLite31Label', null, 'Gemini 3.1 Flash-Lite (Lightweight high-throughput)');
+    },
+    get description() {
+      return t('modelChunkFlashLite31Desc', null, 'Lightweight model suited for continuous subtitle batching');
+    },
   },
   {
     id: 'gemini-3.6-flash',
-    label: 'Gemini 3.6 Flash (고정밀 균형형)',
-    description: '복잡한 구어체·관용 표현을 더욱 정교하게 추출',
-  },
-  {
-    id: 'gemini-2.5-flash-lite',
-    label: 'Gemini 2.5 Flash-Lite (호환 경량형)',
-    description: '기존 2.5 계열 경량 텍스트 분석 모델',
+    get label() {
+      return t('modelChunkFlash36Label', null, 'Gemini 3.6 Flash (High precision)');
+    },
+    get description() {
+      return t(
+        'modelChunkFlash36Desc',
+        null,
+        'Extracts nuanced idioms and conversational expressions more accurately'
+      );
+    },
   },
 ];
 

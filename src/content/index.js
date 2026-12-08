@@ -2,9 +2,16 @@
 // content clock, hotkeys, in-page Shadow DOM overlay, and Chrome Side Panel messaging.
 
 import { cueIndexAt } from '../core/subtitles.js';
+import { t } from '../core/i18n.js';
 import { targetCue } from '../core/playback.js';
-import { normalizeTokenWord, planSlidingWindowBatch } from '../core/chunk-engine.js';
-import { buildFallbackChunkMap } from '../core/chunk-fallback-dict.js';
+import {
+  isEnglishSubtitleTrack,
+  normalizeTokenWord,
+  planSlidingWindowBatch,
+  promoteWordLookupToCueChunks,
+  removeChunkFromCueChunks,
+} from '../core/chunk-engine.js';
+import { buildFallbackChunkMap, extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
 import { ContentClock } from '../disney/clock.js';
 import { DisneySubtitleAdapter } from '../disney/adapter.js';
 import { SettingsStore, formatKeyCode } from '../storage/settings.js';
@@ -31,6 +38,10 @@ const CHUNK_WINDOW_BACK_CUES = 5;
 const CHUNK_WINDOW_AHEAD_CUES = 55; // ~2.5~3 minutes lookahead (~60 cues = 1 single request)
 const CHUNK_WINDOW_REFILL_AHEAD = 20; // Refill quietly ~45s before reaching uncached cues
 const CHUNK_MIN_BATCH_INTERVAL_MS = 4300; // <= 13.9 RPM pacing safely under Free Tier 15 RPM
+const CHUNK_NOTICE_AUTO_DISMISS_MS = 4500;
+const CHUNK_DELAY_NOTICE_COOLDOWN_MS = 120_000; // Avoid nagging more than once per 2 min per episode
+const CHUNK_SERVER_COOLDOWN_MS = 60_000; // Pause API calls 60s after consecutive 5xx overload failures
+const WORD_LOOKUP_FAIL_COOLDOWN_MS = 15_000; // Negative cache to avoid re-requesting failed words immediately
 
 function isPlaybackRoute() {
   return PLAYBACK_PATH_RE.test(location.pathname);
@@ -75,6 +86,7 @@ class DisneyLanguagePlayerApp {
     this._chunkCache = new Map(); // cueId -> { source, chunks }
     this._wordMeaningCache = new Map(); // `${cueId}|${normWord}` -> { baseForm, meaningEn }
     this._wordMeaningInFlight = new Map(); // key -> Promise
+    this._wordLookupFailedUntil = new Map(); // key -> expiry timestamp
     this._chunkPipelineSeq = 0;
     this._chunkTrackSignature = '';
     this._chunkHydratedKey = '';
@@ -83,8 +95,12 @@ class DisneyLanguagePlayerApp {
     this._chunkAuthFailed = false;
     this._chunkQuotaStopped = false;
     this._chunkConsecutive429 = 0;
+    this._chunkConsecutive5xx = 0;
+    this._chunkServerCooldownUntil = 0;
     this._chunkLastApiStartedAt = 0;
     this._chunkNotice = null;
+    this._chunkNoticeTimer = null;
+    this._lastChunkDelayNoticeAt = 0;
     this._chunkProgress = { status: 'idle', done: 0, total: 0, runId: 0, notice: null };
     this._chunkApiKeyNoticeShown = false;
     this._anchoredCueId = null;
@@ -189,17 +205,21 @@ class DisneyLanguagePlayerApp {
             this.ui.dismissChunkHover({ resume: false });
           }
           if (this.ui && this.isPlaybackActive() && typeof this.ui.showToast === 'function') {
-            this.ui.showToast('청크 모드 OFF');
+            this.ui.showToast(t('toastChunkOff', null, 'AI Chunk Mode OFF'));
           }
         } else if (this.isPlaybackActive() && nextEnabled) {
           if (this.ui && typeof this.ui.showToast === 'function') {
             if (!nextChunkApiKey && !this._chunkApiKeyNoticeShown) {
               this._chunkApiKeyNoticeShown = true;
               this.ui.showToast(
-                '청크 모드 ON · 청크 API 키 입력 시 AI 정밀 분석이 활성화됩니다 (현재 로컬 사전 동작)'
+                t(
+                  'toastChunkOnNoKey',
+                  null,
+                  'AI Chunk Mode ON · Add a Chunk API key for AI analysis (using built-in dictionary)'
+                )
               );
             } else {
-              this.ui.showToast('청크 모드 ON');
+              this.ui.showToast(t('toastChunkOn', null, 'AI Chunk Mode ON'));
             }
           }
           this._maybeStartChunkPreprocessing({ force: true });
@@ -359,7 +379,7 @@ class DisneyLanguagePlayerApp {
           this.ui.dismissChunkHover({ resume: false });
         }
         if (this.ui && this.isPlaybackActive() && typeof this.ui.showToast === 'function') {
-          this.ui.showToast('청크 캐시가 초기화되었습니다');
+          this.ui.showToast(t('toastChunkCacheCleared', null, 'Chunk cache cleared'));
         }
         if (this.settings.get().chunkEnabled && this.isEnabled() && this.isPlaybackActive()) {
           this._maybeStartChunkPreprocessing({ force: true });
@@ -380,9 +400,18 @@ class DisneyLanguagePlayerApp {
       if (message.type === 'DLP_TOGGLE_DRAG') {
         const slot = message.slot;
         if ((slot === 'primary' || slot === 'secondary') && this.settings.get()[slot]?.hidden) {
-          const label = slot === 'primary' ? '주 자막' : '보조 자막';
+          const label =
+            slot === 'primary'
+              ? t('slotPrimary', null, 'Primary')
+              : t('slotSecondary', null, 'Secondary');
           if (this.ui && typeof this.ui.showToast === 'function') {
-            this.ui.showToast(`${label}이 가려져 있어 위치를 이동할 수 없습니다. 자막 가리기를 해제해 주세요`);
+            this.ui.showToast(
+              t(
+                'toastHiddenCannotMoveSlot',
+                [label],
+                '$1 subtitles are hidden. Unhide them to adjust position.'
+              )
+            );
           }
           const dragSlot = this.ui ? this.ui.getDragMode() : null;
           sendResponse({ ok: true, dragSlot });
@@ -418,7 +447,7 @@ class DisneyLanguagePlayerApp {
           error: message.error || '',
         });
         if (message.status === 'error' && message.error && this.ui) {
-          this.ui.showToast(`AI 싱크 실패: ${message.error}`);
+          this.ui.showToast(t('toastAiSyncFailed', [message.error], 'AI Sync failed: $1'));
         }
         sendResponse({ ok: true });
         return;
@@ -435,7 +464,9 @@ class DisneyLanguagePlayerApp {
         saveEpisodeAiSync(location.pathname, result);
         const sStr = this._formatOffset(message.startOffset || 0);
         if (this.ui) {
-          this.ui.showToast(`AI 자동 싱크 완료 · 저장됨 (${sStr})`);
+          this.ui.showToast(
+            t('toastAiSyncDone', [sStr], 'AI Auto-Sync complete · Saved ($1)')
+          );
         }
         sendResponse({ ok: true });
       }
@@ -451,8 +482,12 @@ class DisneyLanguagePlayerApp {
           const shortcut = typeof res?.shortcut === 'string' ? res.shortcut.trim() : '';
           this.ui.showToast(
             shortcut
-              ? `단축키(${shortcut})로 사이드 패널을 열어주세요`
-              : '크롬 사이드 패널 메뉴 또는 chrome://extensions/shortcuts 단축키로 패널을 열어주세요'
+              ? t('toastOpenPanelShortcut', [shortcut], 'Press $1 to open the Side Panel')
+              : t(
+                  'toastOpenPanelMenu',
+                  null,
+                  "Open the Side Panel via Chrome's menu or chrome://extensions/shortcuts"
+                )
           );
         }
       }
@@ -463,8 +498,12 @@ class DisneyLanguagePlayerApp {
         const isInvalidated = /context invalidated/i.test(msg);
         this.ui.showToast(
           isInvalidated
-            ? '확장이 새로고침되었습니다. 페이지를 새로고침해 주세요'
-            : '크롬 사이드 패널 메뉴 또는 확장 단축키로 패널을 열어주세요'
+            ? t('toastExtReloaded', null, 'Extension updated. Please refresh this page.')
+            : t(
+                'toastOpenPanelGeneric',
+                null,
+                "Open the Side Panel via Chrome's menu or extension shortcut"
+              )
         );
       }
     }
@@ -493,7 +532,9 @@ class DisneyLanguagePlayerApp {
               null
             );
           },
-          onLookupWord: ({ word, cue }) => this._lookupSingleWordMeaning({ word, cue }),
+          onLookupWord: ({ word, cue, isInsideChunk }) =>
+            this._lookupSingleWordMeaning({ word, cue, isInsideChunk }),
+          onRemoveChunk: ({ cue, chunk }) => this._removeChunkFromCue({ cue, chunk }),
           onHoverPause: () => {
             const wasPlaying = !this.clock.isPaused();
             if (wasPlaying) {
@@ -724,7 +765,7 @@ class DisneyLanguagePlayerApp {
     const primaryCues = this.adapter.getState().primary.cues;
     if (!primaryCues || primaryCues.length === 0) {
       if (this.ui && typeof this.ui.showToast === 'function') {
-        this.ui.showToast('로드된 자막이 없어 북마크할 수 없습니다');
+        this.ui.showToast(t('toastBookmarkNoCues', null, 'No subtitles loaded to bookmark'));
       }
       return;
     }
@@ -743,7 +784,9 @@ class DisneyLanguagePlayerApp {
 
     if (!cue) {
       if (this.ui && typeof this.ui.showToast === 'function') {
-        this.ui.showToast('현재 재생 구간에 북마크할 자막이 없습니다');
+        this.ui.showToast(
+          t('toastBookmarkNoCurrent', null, 'No active subtitle at the current time to bookmark')
+        );
       }
       return;
     }
@@ -773,7 +816,9 @@ class DisneyLanguagePlayerApp {
       const compact = cue.text.replace(/\s+/g, ' ').trim();
       const snippet = compact.length > 26 ? `${compact.slice(0, 26)}…` : compact;
       this.ui.showToast(
-        added ? `★ 북마크 추가: "${snippet}"` : `☆ 북마크 해제: "${snippet}"`
+        added
+          ? t('toastBookmarkAdded', [snippet], '★ Bookmarked: "$1"')
+          : t('toastBookmarkRemoved', [snippet], '☆ Removed bookmark: "$1"')
       );
     }
   }
@@ -786,7 +831,7 @@ class DisneyLanguagePlayerApp {
       this._cancelBookmarkClipPlayback();
       this._pushStateToSidePanel();
       if (this.ui && typeof this.ui.showToast === 'function') {
-        this.ui.showToast('북마크 필터 OFF (전체 자막 이동)');
+        this.ui.showToast(t('toastBookmarkFilterOff', null, 'Bookmark filter OFF (all subtitles)'));
       }
       return;
     }
@@ -799,9 +844,9 @@ class DisneyLanguagePlayerApp {
       if (this.ui && typeof this.ui.showToast === 'function') {
         const hk = this.settings.get().hotkeys?.toggleBookmark;
         const hint = hk && hk.enabled && hk.code
-          ? ` (${formatKeyCode(hk.code)} 키로 북마크 추가)`
+          ? t('toastBookmarkAddHint', [formatKeyCode(hk.code)], ' (Press $1 to bookmark)')
           : '';
-        this.ui.showToast(`저장된 북마크가 없습니다${hint}`);
+        this.ui.showToast(t('toastBookmarkNone', [hint], 'No saved bookmarks$1'));
       }
       return;
     }
@@ -815,7 +860,9 @@ class DisneyLanguagePlayerApp {
         (acc, c) => (this._starredKeys.has(cueBookmarkKey(c)) ? acc + 1 : acc),
         0
       );
-      this.ui.showToast(`★ 북마크 필터 ON (${starredCount}개 · 북마크 구간 내 이동)`);
+      this.ui.showToast(
+        t('toastBookmarkFilterOn', [String(starredCount)], '★ Bookmark filter ON ($1 saved)')
+      );
     }
   }
 
@@ -823,9 +870,12 @@ class DisneyLanguagePlayerApp {
     const current = Boolean(this.settings.get()[slot]?.hidden);
     const next = !current;
     await this.settings.updateTrack(slot, { hidden: next });
-    const label = slot === 'primary' ? '주 자막' : '보조 자막';
+    const label =
+      slot === 'primary'
+        ? t('slotPrimary', null, 'Primary')
+        : t('slotSecondary', null, 'Secondary');
     if (this.ui && typeof this.ui.showToast === 'function') {
-      this.ui.showToast(`${label} 가리기 ${next ? 'ON' : 'OFF'}`);
+      this.ui.showToast(t('toastHideToggle', [label, next ? 'ON' : 'OFF'], 'Hide $1 subtitles $2'));
     }
   }
 
@@ -839,9 +889,11 @@ class DisneyLanguagePlayerApp {
       if (this.ui && typeof this.ui.showToast === 'function') {
         const hk = s.hotkeys?.togglePrimaryHide;
         const hint = hk && hk.enabled && hk.code
-          ? ` (${formatKeyCode(hk.code)} 키로 가리기 해제)`
-          : '. 자막 가리기를 해제해 주세요';
-        this.ui.showToast(`자막이 가려져 있어 위치를 이동할 수 없습니다${hint}`);
+          ? t('toastUnhideKeyHint', [formatKeyCode(hk.code)], ' (Press $1 to unhide)')
+          : t('toastUnhideGenericHint', null, '. Please unhide subtitles first.');
+        this.ui.showToast(
+          t('toastHiddenCannotMove', [hint], 'Subtitles are hidden and cannot be moved$1')
+        );
       }
       return;
     }
@@ -871,14 +923,26 @@ class DisneyLanguagePlayerApp {
     await this.settings.update(patch);
 
     if (this.ui && typeof this.ui.showToast === 'function') {
-      const dir = deltaPct > 0 ? '위로' : '아래로';
+      const dir = deltaPct > 0 ? t('dirUp', null, 'up') : t('dirDown', null, 'down');
       let msg;
       if (nextPrimary !== null && nextSecondary !== null) {
-        msg = `자막 위치 ${dir} (주 ${nextPrimary}% · 보조 ${nextSecondary}%)`;
+        msg = t(
+          'toastPosBoth',
+          [dir, String(nextPrimary), String(nextSecondary)],
+          'Moved subtitles $1 (Primary $2% · Secondary $3%)'
+        );
       } else if (nextPrimary !== null) {
-        msg = `주 자막 위치 ${dir} (하단 ${nextPrimary}%)`;
+        msg = t(
+          'toastPosPrimary',
+          [dir, String(nextPrimary)],
+          'Moved primary subtitle $1 (Bottom $2%)'
+        );
       } else {
-        msg = `보조 자막 위치 ${dir} (하단 ${nextSecondary}%)`;
+        msg = t(
+          'toastPosSecondary',
+          [dir, String(nextSecondary)],
+          'Moved secondary subtitle $1 (Bottom $2%)'
+        );
       }
       this.ui.showToast(msg);
     }
@@ -894,7 +958,9 @@ class DisneyLanguagePlayerApp {
     const stepStr = this._formatOffset(deltaSec);
     const totalStr = this._formatOffset(next);
     if (this.ui && typeof this.ui.showToast === 'function') {
-      this.ui.showToast(`자막 싱크 ${stepStr} (누적 ${totalStr})`);
+      this.ui.showToast(
+        t('toastSyncStep', [stepStr, totalStr], 'Subtitle sync $1 (Total $2)')
+      );
     }
   }
 
@@ -903,7 +969,9 @@ class DisneyLanguagePlayerApp {
     const next = this.adapter.syncCueToTime(cue, nowTime);
     const totalStr = this._formatOffset(next);
     if (this.ui && typeof this.ui.showToast === 'function') {
-      this.ui.showToast(`현재 위치로 자막 싱크 맞춤 (${totalStr})`);
+      this.ui.showToast(
+        t('toastSyncAlignedHere', [totalStr], 'Aligned subtitle to current time ($1)')
+      );
     }
   }
 
@@ -911,7 +979,7 @@ class DisneyLanguagePlayerApp {
     this.adapter.resetAllSync();
     removeEpisodeAiSync(location.pathname);
     if (this.ui && typeof this.ui.showToast === 'function') {
-      this.ui.showToast('원본 자막 싱크로 초기화되었습니다');
+      this.ui.showToast(t('toastSyncReset', null, 'Subtitle sync reset to original'));
     }
   }
 
@@ -982,21 +1050,58 @@ class DisneyLanguagePlayerApp {
     );
   }
 
+  _setChunkNotice(notice) {
+    if (this._chunkNoticeTimer) {
+      clearTimeout(this._chunkNoticeTimer);
+      this._chunkNoticeTimer = null;
+    }
+    this._chunkNotice = notice || null;
+    if (this._chunkProgress) {
+      this._chunkProgress = { ...this._chunkProgress, notice: this._chunkNotice };
+    }
+    const autoMs = Number(notice && notice.autoDismissMs) || 0;
+    if (notice && autoMs > 0) {
+      const targetId = notice.id;
+      this._chunkNoticeTimer = setTimeout(() => {
+        this._chunkNoticeTimer = null;
+        if (this._chunkNotice && this._chunkNotice.id === targetId) {
+          this._chunkNotice = null;
+          if (this._chunkProgress) {
+            this._chunkProgress = { ...this._chunkProgress, notice: null };
+          }
+          this._pushStateToSidePanel();
+        }
+      }, autoMs);
+    }
+  }
+
   _abortChunkPreprocessing({ clearCache = false } = {}) {
     this._chunkPipelineSeq += 1;
     this._chunkWindowInFlight = false;
     this._lastChunkCheckIdx = -1;
-    this._chunkProgress = { status: 'idle', done: 0, total: 0, runId: this._chunkPipelineSeq, notice: null };
+    if (clearCache || (this._chunkNotice && this._chunkNotice.transient)) {
+      this._setChunkNotice(null);
+    }
+    this._chunkProgress = {
+      status: 'idle',
+      done: 0,
+      total: 0,
+      runId: this._chunkPipelineSeq,
+      notice: this._chunkNotice,
+    };
     if (clearCache) {
       this._chunkCache.clear();
       this._wordMeaningCache.clear();
       this._wordMeaningInFlight.clear();
+      this._wordLookupFailedUntil.clear();
       this._chunkTrackSignature = '';
       this._chunkHydratedKey = '';
       this._chunkAuthFailed = false;
       this._chunkQuotaStopped = false;
       this._chunkConsecutive429 = 0;
-      this._chunkNotice = null;
+      this._chunkConsecutive5xx = 0;
+      this._chunkServerCooldownUntil = 0;
+      this._lastChunkDelayNoticeAt = 0;
     }
     safeRuntimeSend({ type: 'DLP_CHUNK_ABORT_ALL' });
     if (this.ui && typeof this.ui.refreshChunks === 'function') {
@@ -1008,9 +1113,37 @@ class DisneyLanguagePlayerApp {
     if (!chunksByCueId || typeof chunksByCueId !== 'object') return;
     for (const [cueId, data] of Object.entries(chunksByCueId)) {
       if (!cueId || !data) continue;
+      const incoming = Array.isArray(data.chunks) ? data.chunks : [];
+      const existing = this._chunkCache.get(cueId);
+      const userChunks =
+        existing && Array.isArray(existing.chunks)
+          ? existing.chunks.filter((c) => c && c.source === 'user')
+          : [];
+      let merged = incoming;
+      if (userChunks.length > 0) {
+        const seen = new Set(
+          incoming.map((c) =>
+            String(c?.surface || '')
+              .trim()
+              .toLowerCase()
+              .replace(/\s+/g, ' ')
+          )
+        );
+        merged = [...incoming];
+        for (const uc of userChunks) {
+          const key = String(uc.surface || '')
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, ' ');
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            merged.push(uc);
+          }
+        }
+      }
       this._chunkCache.set(cueId, {
         source: data.source || 'ai',
-        chunks: Array.isArray(data.chunks) ? data.chunks : [],
+        chunks: merged,
       });
     }
   }
@@ -1035,7 +1168,65 @@ class DisneyLanguagePlayerApp {
     });
   }
 
-  async _lookupSingleWordMeaning({ word, cue }) {
+  _promoteWordLookupToChunkCache(cue, { word, baseForm, meaningEn, isInsideChunk = false } = {}) {
+    if (isInsideChunk || !cue || !cue.id || !cue.text || !meaningEn) {
+      return false;
+    }
+    const existingEntry = this._chunkCache.get(cue.id);
+    const baseChunks =
+      existingEntry && Array.isArray(existingEntry.chunks)
+        ? existingEntry.chunks
+        : extractFallbackChunksForText(cue.text);
+
+    const res = promoteWordLookupToCueChunks(cue.text, baseChunks, {
+      word,
+      baseForm,
+      meaningEn,
+    });
+    if (!res.promoted) {
+      return false;
+    }
+
+    this._chunkCache.set(cue.id, {
+      source: existingEntry?.source || 'ai',
+      chunks: res.chunks,
+    });
+
+    // Persist immediately into the per-episode chunk cache so the underline survives reloads
+    const primary = this.adapter.getState().primary;
+    const trackKey = primary?.track?.id || primary?.track?.language || 'primary';
+    const model = String(this.settings.get().chunkApi?.model || 'gemini-3.5-flash-lite');
+    saveEpisodeChunkCache(location.pathname, trackKey, model, this._chunkCache);
+    return true;
+  }
+
+  _removeChunkFromCue({ cue, chunk } = {}) {
+    if (!cue || !cue.id || !chunk) return false;
+    const existingEntry = this._chunkCache.get(cue.id);
+    const baseChunks =
+      existingEntry && Array.isArray(existingEntry.chunks)
+        ? existingEntry.chunks
+        : extractFallbackChunksForText(cue.text || '');
+
+    const res = removeChunkFromCueChunks(baseChunks, {
+      surface: chunk.surface,
+      baseForm: chunk.baseForm,
+    });
+    if (!res.removed) return false;
+
+    this._chunkCache.set(cue.id, {
+      source: 'ai',
+      chunks: res.chunks,
+    });
+
+    const primary = this.adapter.getState().primary;
+    const trackKey = primary?.track?.id || primary?.track?.language || 'primary';
+    const model = String(this.settings.get().chunkApi?.model || 'gemini-3.5-flash-lite');
+    saveEpisodeChunkCache(location.pathname, trackKey, model, this._chunkCache);
+    return true;
+  }
+
+  async _lookupSingleWordMeaning({ word, cue, isInsideChunk = false }) {
     const cleanWord = String(word || '').trim();
     const norm = normalizeTokenWord(cleanWord);
     if (!norm) return { ok: false };
@@ -1043,11 +1234,33 @@ class DisneyLanguagePlayerApp {
     const exactKey = `${cue?.id || ''}|${norm}`;
     const existing = this._wordMeaningCache.get(exactKey);
     if (existing) {
-      return { ok: true, ...existing };
+      const promoted = this._promoteWordLookupToChunkCache(cue, {
+        word: cleanWord,
+        baseForm: existing.baseForm,
+        meaningEn: existing.meaningEn,
+        isInsideChunk,
+      });
+      return { ok: true, ...existing, promoted };
     }
 
     const pending = this._wordMeaningInFlight.get(exactKey);
     if (pending) return pending;
+
+    if (
+      this._chunkAuthFailed ||
+      this._chunkQuotaStopped ||
+      Date.now() < this._chunkServerCooldownUntil
+    ) {
+      return { ok: false };
+    }
+    const failedUntil = this._wordLookupFailedUntil.get(exactKey) || 0;
+    if (Date.now() < failedUntil) {
+      return { ok: false };
+    }
+    const primaryState = this.adapter.getState().primary;
+    if (!isEnglishSubtitleTrack(primaryState?.track, primaryState?.cues)) {
+      return { ok: false };
+    }
 
     const promise = (async () => {
       try {
@@ -1060,16 +1273,33 @@ class DisneyLanguagePlayerApp {
           sentence: cue?.text || '',
         });
         if (res && res.ok && res.meaningEn) {
+          this._wordLookupFailedUntil.delete(exactKey);
           const entry = {
             baseForm: res.baseForm || cleanWord,
             meaningEn: res.meaningEn,
           };
           this._wordMeaningCache.set(exactKey, entry);
           this._wordMeaningCache.set(`*|${norm}`, entry);
-          return { ok: true, ...entry };
+          const promoted = this._promoteWordLookupToChunkCache(cue, {
+            word: cleanWord,
+            baseForm: entry.baseForm,
+            meaningEn: entry.meaningEn,
+            isInsideChunk,
+          });
+          return { ok: true, ...entry, promoted };
+        }
+        if (res && (res.status === 401 || res.status === 403)) {
+          this._chunkAuthFailed = true;
+        } else if (res && res.status === 429) {
+          this._chunkConsecutive429 += 1;
+          if (this._chunkConsecutive429 >= 2) this._chunkQuotaStopped = true;
+        }
+        if (!res || !res.aborted) {
+          this._wordLookupFailedUntil.set(exactKey, Date.now() + WORD_LOOKUP_FAIL_COOLDOWN_MS);
         }
         return { ok: false };
       } catch {
+        this._wordLookupFailedUntil.set(exactKey, Date.now() + WORD_LOOKUP_FAIL_COOLDOWN_MS);
         return { ok: false };
       } finally {
         this._wordMeaningInFlight.delete(exactKey);
@@ -1098,6 +1328,7 @@ class DisneyLanguagePlayerApp {
     const s = this.settings.get();
     if (!this.isPlaybackActive() || !this.isEnabled() || !s.chunkEnabled) return;
     if (!force && s.chunkApi?.autoPreprocess === false) return;
+    if (!force && (this.clock.isSeeking() || document.hidden)) return;
     if (this._chunkWindowInFlight && !force) return;
 
     const state = this.adapter.getState();
@@ -1105,16 +1336,21 @@ class DisneyLanguagePlayerApp {
     const cues = primary?.cues || [];
     if (cues.length === 0) return;
     if (!force && primary.status === 'loading') return;
+    if (!isEnglishSubtitleTrack(primary.track, cues)) return;
 
     const trackKey = primary.track?.id || primary.track?.language || 'primary';
     const trackIdentity = `${state.generation}:${trackKey}`;
     if (this._chunkTrackSignature && this._chunkTrackSignature !== trackIdentity) {
       this._chunkCache.clear();
+      this._wordLookupFailedUntil.clear();
       this._chunkHydratedKey = '';
       this._chunkAuthFailed = false;
       this._chunkQuotaStopped = false;
       this._chunkConsecutive429 = 0;
-      this._chunkNotice = null;
+      this._chunkConsecutive5xx = 0;
+      this._chunkServerCooldownUntil = 0;
+      this._lastChunkDelayNoticeAt = 0;
+      this._setChunkNotice(null);
     }
     this._chunkTrackSignature = trackIdentity;
 
@@ -1173,16 +1409,20 @@ class DisneyLanguagePlayerApp {
         return;
       }
 
-      // 3) No API key or circuit breaker active -> hydrate current window with local fallback dict instantly
-      if (!apiKey || this._chunkAuthFailed || this._chunkQuotaStopped) {
+      // 3) No API key, circuit breaker, or 5xx server cooldown active -> hydrate with local fallback dict instantly
+      const serverInCooldown = Date.now() < this._chunkServerCooldownUntil;
+      if (!apiKey || this._chunkAuthFailed || this._chunkQuotaStopped || serverInCooldown) {
         const allPending = [...plan.priorityBatch, ...plan.windowBatch];
         this._mergeChunkResults(buildFallbackChunkMap(allPending));
-        if (!apiKey && !this._chunkNotice) {
-          this._chunkNotice = {
+        if (!apiKey && !this._chunkNotice && !this._chunkApiKeyNoticeShown) {
+          this._chunkApiKeyNoticeShown = true;
+          this._setChunkNotice({
             id: `chunk-nokey-${seq}`,
             level: 'warn',
-            message: '청크 API 키 미입력 · 로컬 사전으로 동작 중',
-          };
+            message: t('chunkNoticeNoKey', null, 'Chunk API key not set · Using built-in dictionary'),
+            transient: true,
+            autoDismissMs: CHUNK_NOTICE_AUTO_DISMISS_MS,
+          });
         }
         this._chunkProgress = {
           status: 'done',
@@ -1242,6 +1482,12 @@ class DisneyLanguagePlayerApp {
           }
           return;
         }
+        if (priorityRes && priorityRes.aborted) {
+          if (wasPlaying && !resumedByGuard && this.clock.isPaused()) {
+            this.clock.resume();
+          }
+          return;
+        }
 
         this._handleChunkBatchResponse(priorityRes, plan.priorityBatch, {
           pathname,
@@ -1266,7 +1512,11 @@ class DisneyLanguagePlayerApp {
           return;
         }
 
-        if (this._chunkAuthFailed || this._chunkQuotaStopped) {
+        if (
+          this._chunkAuthFailed ||
+          this._chunkQuotaStopped ||
+          Date.now() < this._chunkServerCooldownUntil
+        ) {
           this._mergeChunkResults(buildFallbackChunkMap(plan.windowBatch));
         } else {
           this._chunkProgress = {
@@ -1330,8 +1580,16 @@ class DisneyLanguagePlayerApp {
   }
 
   _handleChunkBatchResponse(res, batch, { pathname, trackKey, model, seq }) {
+    if (res && res.aborted) {
+      return;
+    }
     if (res && res.ok && res.chunksByCueId) {
       this._chunkConsecutive429 = 0;
+      this._chunkConsecutive5xx = 0;
+      this._chunkServerCooldownUntil = 0;
+      if (this._chunkNotice && this._chunkNotice.transient) {
+        this._setChunkNotice(null);
+      }
       this._mergeChunkResults(res.chunksByCueId);
       saveEpisodeChunkCache(pathname, trackKey, model, this._chunkCache);
       return;
@@ -1339,33 +1597,50 @@ class DisneyLanguagePlayerApp {
 
     if (res?.status === 401 || res?.status === 403) {
       this._chunkAuthFailed = true;
-      this._chunkNotice = {
+      this._setChunkNotice({
         id: `chunk-auth-${seq}`,
         level: 'error',
-        message: '청크 API 키 인증 실패 · 로컬 사전으로 전환됨',
-      };
+        message: t('chunkNoticeAuthFail', null, 'Chunk API key invalid · Switched to built-in dictionary'),
+      });
     } else if (res?.status === 429 || res?.rateLimited) {
       this._chunkConsecutive429 += 1;
       if (this._chunkConsecutive429 >= 2) {
         this._chunkQuotaStopped = true;
-        this._chunkNotice = {
-          id: `chunk-429-stop-${seq}`,
+        this._setChunkNotice({
+          id: `chunk-429-stop-${seq}-${Date.now()}`,
           level: 'warn',
-          message: '청크 API 한도 초과(429) · 로컬 사전 적용',
-        };
+          message: t('chunkNotice429Stop', null, 'Chunk API quota reached (429) · Using built-in dictionary'),
+          transient: true,
+          autoDismissMs: 5500,
+        });
       } else {
-        this._chunkNotice = {
-          id: `chunk-429-${seq}`,
+        this._setChunkNotice({
+          id: `chunk-429-${seq}-${Date.now()}`,
           level: 'warn',
-          message: '청크 API 요청 한도(429) 도달 · 로컬 사전 보완 적용',
-        };
+          message: t('chunkNotice429', null, 'Chunk API rate limit (429) · Supplemented with local dict'),
+          transient: true,
+          autoDismissMs: 5000,
+        });
       }
-    } else if (!this._chunkNotice) {
-      this._chunkNotice = {
-        id: `chunk-fb-${seq}`,
-        level: 'warn',
-        message: '청크 일부 구간 API 지연 · 로컬 사전 보완 적용',
-      };
+    } else {
+      if ((Number(res?.status) || 0) >= 500 || res?.serverOverloaded) {
+        this._chunkConsecutive5xx += 1;
+        if (this._chunkConsecutive5xx >= 2) {
+          this._chunkServerCooldownUntil = Date.now() + CHUNK_SERVER_COOLDOWN_MS;
+          this._chunkConsecutive5xx = 0;
+        }
+      }
+      const now = Date.now();
+      if (now - this._lastChunkDelayNoticeAt >= CHUNK_DELAY_NOTICE_COOLDOWN_MS) {
+        this._lastChunkDelayNoticeAt = now;
+        this._setChunkNotice({
+          id: `chunk-fb-${seq}-${now}`,
+          level: 'warn',
+          message: t('chunkNoticeDelay', null, 'Chunk API delayed · Supplemented with local dict'),
+          transient: true,
+          autoDismissMs: CHUNK_NOTICE_AUTO_DISMISS_MS,
+        });
+      }
     }
     this._mergeChunkResults(buildFallbackChunkMap(batch));
   }
@@ -1425,7 +1700,7 @@ class DisneyLanguagePlayerApp {
       const bookmarkClips = buildBookmarkClips(primaryCues, this._starredKeys);
       if (bookmarkClips.length === 0) {
         if (this.ui && typeof this.ui.showToast === 'function') {
-          this.ui.showToast('이동할 북마크 자막이 없습니다');
+          this.ui.showToast(t('toastBookmarkNoTarget', null, 'No bookmarked subtitles to jump to'));
         }
         return;
       }

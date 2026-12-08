@@ -3,6 +3,7 @@
 // per-cue manual sync alignment button, smart auto-scroll, and click-to-seek.
 
 import { cueIndexAt, formatTimestampPrecise } from '../core/subtitles.js';
+import { t } from '../core/i18n.js';
 import { computeBookmarkClipRange, cueBookmarkKey } from '../storage/bookmarks.js';
 
 const MANUAL_SCROLL_COOLDOWN_MS = 4500;
@@ -18,37 +19,40 @@ function formatAlignmentBadge(primary, aiSyncEnabled, aiSyncState) {
   const aiSuffix = isAiApplied ? ' (AI)' : '';
 
   if (!primary || !primary.track) {
-    return { text: `자막 트랙 대기 중${aiSuffix}`, cls: '' };
+    return { text: t('subStatusWaiting', [aiSuffix], 'Waiting for subtitles$1'), cls: '' };
   }
   const rawLabel = primary.track.label || primary.track.language;
   const label = String(rawLabel).replace(/\s*[\[(]CC[\])]/gi, '').trim() || primary.track.language;
 
   if (aiSyncEnabled && (aiSyncState?.status === 'capturing' || aiSyncState?.status === 'analyzing')) {
-    return { text: `${label} · AI 분석 중 (AI)`, cls: 'is-loading' };
+    return { text: t('subStatusAiAnalyzing', [label], '$1 · AI Analyzing (AI)'), cls: 'is-loading' };
   }
   if (primary.status === 'loading') {
     const progress =
       primary.totalSegments > 0
         ? ` (${primary.loadedSegments}/${primary.totalSegments})`
         : '';
-    return { text: `${label} · 로딩 중${progress}${aiSuffix}`, cls: 'is-loading' };
+    return {
+      text: t('subStatusLoading', [label, `${progress}${aiSuffix}`], '$1 · Loading$2'),
+      cls: 'is-loading',
+    };
   }
   if (primary.status === 'error') {
-    return { text: `${label} · 로드 오류${aiSuffix}`, cls: '' };
+    return { text: t('subStatusError', [label, aiSuffix], '$1 · Load error$2'), cls: '' };
   }
   if (primary.alignmentSource === 'native') {
-    return { text: `${label} · 정렬 완료${aiSuffix}`, cls: 'is-ok' };
+    return { text: t('subStatusAligned', [label, aiSuffix], '$1 · Aligned$2'), cls: 'is-ok' };
   }
   if (primary.alignmentSource === 'inherited') {
-    return { text: `${label} · 상속 정렬${aiSuffix}`, cls: 'is-ok' };
+    return { text: t('subStatusInherited', [label, aiSuffix], '$1 · Inherited sync$2'), cls: 'is-ok' };
   }
   if (primary.alignmentSource === 'direct') {
-    return { text: `${label} · 정렬 완료${aiSuffix}`, cls: 'is-ok' };
+    return { text: t('subStatusAligned', [label, aiSuffix], '$1 · Aligned$2'), cls: 'is-ok' };
   }
   if (primary.alignmentSource === 'estimated') {
-    return { text: `${label} · 추정 정렬${aiSuffix}`, cls: 'is-est' };
+    return { text: t('subStatusEstimated', [label, aiSuffix], '$1 · Estimated sync$2'), cls: 'is-est' };
   }
-  return { text: `${label} · 준비됨${aiSuffix}`, cls: 'is-ok' };
+  return { text: t('subStatusReady', [label, aiSuffix], '$1 · Ready$2'), cls: 'is-ok' };
 }
 
 function findNearestCueIndex(cues, time) {
@@ -218,6 +222,7 @@ export class SubtitlesTab {
     this._noticeOrder = new Map(); // key -> arrival sequence
     this._noticeSeq = 0;
     this._dismissedNoticeSigs = new Map(); // key -> dismissed signature
+    this._noticeAutoDismissTimers = new Map(); // key -> { signature, timerId }
     this._lastNoticeRenderSig = null;
     this._lastSyncSnapshot = null;
 
@@ -242,10 +247,10 @@ export class SubtitlesTab {
     this._findInput = document.createElement('input');
     this._findInput.type = 'text';
     this._findInput.className = 'dlp-find-input';
-    this._findInput.placeholder = '자막 텍스트 검색…';
+    this._findInput.placeholder = t('subFindPlaceholder', undefined, 'Search subtitles…');
     this._findInput.autocomplete = 'off';
     this._findInput.spellcheck = false;
-    this._findInput.setAttribute('aria-label', '자막 텍스트 검색');
+    this._findInput.setAttribute('aria-label', t('subFindAria', undefined, 'Search subtitle text'));
 
     this._findCountEl = document.createElement('span');
     this._findCountEl.className = 'dlp-find-count';
@@ -260,24 +265,24 @@ export class SubtitlesTab {
     this._findPrevBtn.type = 'button';
     this._findPrevBtn.className = 'dlp-find-btn';
     this._findPrevBtn.textContent = '▲';
-    this._findPrevBtn.title = '이전 검색 결과 (Shift+Enter)';
-    this._findPrevBtn.setAttribute('aria-label', '이전 검색 결과');
+    this._findPrevBtn.title = t('subFindPrevTitle', undefined, 'Previous match (Shift+Enter)');
+    this._findPrevBtn.setAttribute('aria-label', t('subFindPrevAria', undefined, 'Previous match'));
     this._findPrevBtn.addEventListener('click', () => this.stepSearch(-1));
 
     this._findNextBtn = document.createElement('button');
     this._findNextBtn.type = 'button';
     this._findNextBtn.className = 'dlp-find-btn';
     this._findNextBtn.textContent = '▼';
-    this._findNextBtn.title = '다음 검색 결과 (Enter)';
-    this._findNextBtn.setAttribute('aria-label', '다음 검색 결과');
+    this._findNextBtn.title = t('subFindNextTitle', undefined, 'Next match (Enter)');
+    this._findNextBtn.setAttribute('aria-label', t('subFindNextAria', undefined, 'Next match'));
     this._findNextBtn.addEventListener('click', () => this.stepSearch(1));
 
     const findCloseBtn = document.createElement('button');
     findCloseBtn.type = 'button';
     findCloseBtn.className = 'dlp-find-btn dlp-find-close';
     findCloseBtn.textContent = '×';
-    findCloseBtn.title = '검색 닫기 (Esc)';
-    findCloseBtn.setAttribute('aria-label', '검색 닫기');
+    findCloseBtn.title = t('subFindCloseTitle', undefined, 'Close search (Esc)');
+    findCloseBtn.setAttribute('aria-label', t('subFindCloseAria', undefined, 'Close search'));
     findCloseBtn.addEventListener('click', () => this.closeFind());
 
     findActions.append(this._findPrevBtn, this._findNextBtn, findCloseBtn);
@@ -311,7 +316,7 @@ export class SubtitlesTab {
     this._statusDot = document.createElement('span');
     this._statusDot.className = 'dlp-status-dot';
     this._statusText = document.createElement('span');
-    this._statusText.textContent = '자막 트랙 대기 중';
+    this._statusText.textContent = t('subStatusWaiting', [''], 'Waiting for subtitles');
     this._statusBadge.append(this._statusDot, this._statusText);
 
     const rightControls = document.createElement('div');
@@ -320,7 +325,7 @@ export class SubtitlesTab {
     this._aiDeltaBtn = document.createElement('button');
     this._aiDeltaBtn.type = 'button';
     this._aiDeltaBtn.className = 'dlp-ai-delta-badge';
-    this._aiDeltaBtn.title = '클릭하여 현재 구간에서 AI 자동 싱크 다시 실행';
+    this._aiDeltaBtn.title = t('subAiBtnResyncTitle', undefined, 'Click to re-run AI Auto-Sync at current time');
     this._aiDeltaBtn.style.display = 'none';
     this._aiDeltaBtn.addEventListener('click', () => {
       if (this._onRunAiSync) this._onRunAiSync();
@@ -329,8 +334,8 @@ export class SubtitlesTab {
     this._findToggleBtn = document.createElement('button');
     this._findToggleBtn.type = 'button';
     this._findToggleBtn.className = 'dlp-find-trigger-btn';
-    this._findToggleBtn.title = '자막 검색 (⌘F / Ctrl+F)';
-    this._findToggleBtn.setAttribute('aria-label', '자막 검색');
+    this._findToggleBtn.title = t('subFindToggleTitle', undefined, 'Search subtitles (⌘F / Ctrl+F)');
+    this._findToggleBtn.setAttribute('aria-label', t('subFindToggleAria', undefined, 'Search subtitles'));
     this._findToggleBtn.appendChild(createSearchIconSvg());
     this._findToggleBtn.addEventListener('click', () => {
       if (this._findOpen) {
@@ -344,8 +349,8 @@ export class SubtitlesTab {
     this._starFilterBtn.type = 'button';
     this._starFilterBtn.className = 'dlp-find-trigger-btn dlp-star-filter-btn';
     this._starFilterBtn.setAttribute('aria-pressed', 'false');
-    this._starFilterBtn.setAttribute('aria-label', '즐겨찾기 자막만 보기');
-    this._starFilterBtn.title = '즐겨찾기 자막만 보기 (0개)';
+    this._starFilterBtn.setAttribute('aria-label', t('subStarFilterAria', undefined, 'Show bookmarked subtitles only'));
+    this._starFilterBtn.title = t('subStarFilterTitleOff', ['0', ''], 'Show bookmarks only (0)');
     this._starFilterBtn.appendChild(createStarIconSvg(false));
     this._starFilterBtn.addEventListener('click', (e) => {
       if (e.altKey) {
@@ -387,11 +392,11 @@ export class SubtitlesTab {
     this._secRow.style.display = 'none';
     const secLabel = document.createElement('span');
     secLabel.className = 'dlp-field-label';
-    secLabel.textContent = '리스트 표시 옵션';
+    secLabel.textContent = t('subListOptions', undefined, 'List options');
     this._secToggleBtn = document.createElement('button');
     this._secToggleBtn.type = 'button';
     this._secToggleBtn.className = 'dlp-mini-toggle is-on';
-    this._secToggleBtn.textContent = '보조 자막 병기';
+    this._secToggleBtn.textContent = t('subShowSecondary', undefined, 'Show secondary');
     this._secToggleBtn.addEventListener('click', () => {
       this._onToggleSecondaryInList(!this._showSecondary);
     });
@@ -672,23 +677,31 @@ export class SubtitlesTab {
       this._aiDeltaBtn.style.display = 'inline-flex';
       this._aiDeltaBtn.classList.remove('is-synced', 'is-error');
       if (aiSyncState.status === 'capturing') {
-        this._aiDeltaBtn.textContent = '오디오 수집 중…';
+        this._aiDeltaBtn.textContent = t('subAiBtnCapturing', undefined, 'Capturing…');
       } else if (aiSyncState.status === 'analyzing') {
-        this._aiDeltaBtn.textContent = 'AI 분석 중…';
+        this._aiDeltaBtn.textContent = t('subAiBtnAnalyzing', undefined, 'Analyzing…');
       } else if (aiSyncState.status === 'error') {
-        this._aiDeltaBtn.textContent = '재시도';
-        this._aiDeltaBtn.title = '클릭하여 AI 자동 싱크 다시 시도';
+        this._aiDeltaBtn.textContent = t('subAiBtnRetry', undefined, 'Retry');
+        this._aiDeltaBtn.title = t('subAiBtnRetryTitle', undefined, 'Click to retry AI Auto-Sync');
         this._aiDeltaBtn.classList.add('is-error');
       } else if (aiSyncState.active) {
-        this._aiDeltaBtn.textContent = `AI 싱크 ${formatDelta001(aiSyncState.startOffset)}`;
-        this._aiDeltaBtn.title = '클릭하여 현재 구간에서 AI 자동 싱크 다시 실행';
+        this._aiDeltaBtn.textContent = t(
+          'subAiBtnSynced',
+          [formatDelta001(aiSyncState.startOffset)],
+          'AI Sync $1'
+        );
+        this._aiDeltaBtn.title = t('subAiBtnResyncTitle', undefined, 'Click to re-run AI Auto-Sync at current time');
         this._aiDeltaBtn.classList.add('is-synced');
       } else if (aiNeedsSessionPermission) {
-        this._aiDeltaBtn.textContent = '1회 권한 허용 · 실행';
-        this._aiDeltaBtn.title = '이번 브라우저 세션에서 1회 오디오 공유를 허용하면 다음 화부터 완전 자동으로 실행됩니다';
+        this._aiDeltaBtn.textContent = t('subAiBtnAllowAudio', undefined, 'Allow Audio');
+        this._aiDeltaBtn.title = t(
+          'subAiBtnAllowAudioTitle',
+          undefined,
+          'Grant 1-time tab audio access in this browser session to run automatically on future episodes'
+        );
       } else {
-        this._aiDeltaBtn.textContent = 'AI 싱크 실행';
-        this._aiDeltaBtn.title = '클릭하여 현재 구간에서 AI 자동 싱크 실행';
+        this._aiDeltaBtn.textContent = t('subAiBtnRun', undefined, 'Run AI Sync');
+        this._aiDeltaBtn.title = t('subAiBtnRunTitle', undefined, 'Click to run AI Auto-Sync at current time');
       }
     } else {
       this._aiDeltaBtn.style.display = 'none';
@@ -754,10 +767,10 @@ export class SubtitlesTab {
     this._starFilterBtn.classList.toggle('is-active', active);
     this._starFilterBtn.classList.toggle('has-stars', starredCount > 0);
     this._starFilterBtn.setAttribute('aria-pressed', String(active));
-    const clearHint = starredCount > 0 ? ' · ⌥+클릭: 전체 삭제' : '';
+    const clearHint = starredCount > 0 ? t('subStarClearHint', undefined, ' · Alt/Opt+Click: Clear all') : '';
     this._starFilterBtn.title = active
-      ? `전체 자막 보기 (즐겨찾기 ${starredCount}개 표시 중)${clearHint}`
-      : `즐겨찾기 자막만 보기 (${starredCount}개)${clearHint}`;
+      ? t('subStarFilterTitleOn', [starredCount, clearHint], 'Show all subtitles ($1 bookmarks)$2')
+      : t('subStarFilterTitleOff', [starredCount, clearHint], 'Show bookmarks only ($1)$2');
     this._starFilterBtn.textContent = '';
     this._starFilterBtn.appendChild(createStarIconSvg(active));
   }
@@ -776,7 +789,9 @@ export class SubtitlesTab {
       if (isStarred !== wasStarred) {
         meta.starBtn.classList.toggle('is-starred', isStarred);
         meta.starBtn.setAttribute('aria-pressed', String(isStarred));
-        meta.starBtn.title = isStarred ? '즐겨찾기 해제' : '즐겨찾기 추가';
+        meta.starBtn.title = isStarred
+          ? t('subStarRemove', undefined, 'Remove bookmark')
+          : t('subStarAdd', undefined, 'Add bookmark');
         meta.starBtn.textContent = '';
         meta.starBtn.appendChild(createStarIconSvg(isStarred));
       }
@@ -807,10 +822,13 @@ export class SubtitlesTab {
       const empty = document.createElement('div');
       empty.className = 'dlp-empty';
       if (primary?.status === 'loading') {
-        empty.textContent = '자막 데이터를 불러오는 중입니다…';
+        empty.textContent = t('subEmptyLoading', undefined, 'Loading subtitles…');
       } else {
-        empty.textContent =
-          '아직 감지된 주 자막이 없습니다.\n영상 재생이 시작되면 자동으로 자막이 수집됩니다.';
+        empty.textContent = t(
+          'subEmptyNone',
+          undefined,
+          'No primary subtitles detected yet.\nSubtitles will load automatically once playback starts.'
+        );
       }
       this._listEl.appendChild(empty);
       this._updateStarFilterButton(this._starredKeys.size);
@@ -847,7 +865,7 @@ export class SubtitlesTab {
         const origTimeEl = document.createElement('span');
         origTimeEl.className = 'dlp-cue-time-orig';
         origTimeEl.textContent = formatTimestampPrecise(baseStart);
-        origTimeEl.title = '원본 타임라인';
+        origTimeEl.title = t('subOrigTimeTitle', undefined, 'Original timeline');
         timeColEl.appendChild(origTimeEl);
       }
 
@@ -892,8 +910,8 @@ export class SubtitlesTab {
       const syncBtn = document.createElement('button');
       syncBtn.type = 'button';
       syncBtn.className = 'dlp-cue-sync-btn';
-      syncBtn.title = '현재 영상 재생 시각에 이 자막을 기준으로 앞/뒤 전체 싱크 맞추기';
-      syncBtn.setAttribute('aria-label', '이 자막으로 싱크 맞추기');
+      syncBtn.title = t('subCueSyncTitle', undefined, 'Align all subtitles to current video time using this line');
+      syncBtn.setAttribute('aria-label', t('subCueSyncAria', undefined, 'Sync subtitles to this line'));
       syncBtn.appendChild(createSyncIconSvg());
       syncBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -903,8 +921,11 @@ export class SubtitlesTab {
       const starBtn = document.createElement('button');
       starBtn.type = 'button';
       starBtn.className = isStarred ? 'dlp-cue-star-btn is-starred' : 'dlp-cue-star-btn';
-      starBtn.title = isStarred ? '즐겨찾기 해제' : '즐겨찾기 추가';
-      starBtn.setAttribute('aria-label', isStarred ? '즐겨찾기 해제' : '즐겨찾기 추가');
+      const starLabel = isStarred
+        ? t('subStarRemove', undefined, 'Remove bookmark')
+        : t('subStarAdd', undefined, 'Add bookmark');
+      starBtn.title = starLabel;
+      starBtn.setAttribute('aria-label', starLabel);
       starBtn.setAttribute('aria-pressed', String(isStarred));
       starBtn.appendChild(createStarIconSvg(isStarred));
       starBtn.addEventListener('click', (e) => {
@@ -923,8 +944,11 @@ export class SubtitlesTab {
 
     const emptyFilter = document.createElement('div');
     emptyFilter.className = 'dlp-empty dlp-empty-filter';
-    emptyFilter.textContent =
-      '즐겨찾기(별)로 표시한 자막이 없습니다.\n자막 행의 ☆ 아이콘을 눌러 저장해 보세요.';
+    emptyFilter.textContent = t(
+      'subEmptyBookmarks',
+      undefined,
+      'No bookmarked subtitles yet.\nClick the ☆ icon on any line to save it.'
+    );
     emptyFilter.style.display = 'none';
     this._emptyFilterEl = emptyFilter;
     frag.appendChild(emptyFilter);
@@ -1012,7 +1036,16 @@ export class SubtitlesTab {
     }
   }
 
+  _clearNoticeAutoDismissTimer(key) {
+    const entry = this._noticeAutoDismissTimers.get(key);
+    if (entry && entry.timerId) {
+      clearTimeout(entry.timerId);
+    }
+    this._noticeAutoDismissTimers.delete(key);
+  }
+
   _dismissNotice(key, signature) {
+    this._clearNoticeAutoDismissTimer(key);
     this._dismissedNoticeSigs.set(key, signature);
     this._lastNoticeRenderSig = null;
     if (this._lastSyncSnapshot) {
@@ -1044,7 +1077,10 @@ export class SubtitlesTab {
         signature: `run:${chunkProgress.runId || 0}`,
         level: 'progress',
         dotCls: 'is-loading',
-        text: chunkProgress.status === 'priority' ? '청크 우선 분석 중…' : '현재 구간 청크 분석 중…',
+        text:
+          chunkProgress.status === 'priority'
+            ? t('noticeChunkPriority', undefined, 'Analyzing current chunks…')
+            : t('noticeChunkBackground', undefined, 'Analyzing upcoming chunks…'),
         progress: { done, total: chunkProgress.total, pct },
       });
     }
@@ -1058,8 +1094,8 @@ export class SubtitlesTab {
         dotCls: 'is-loading',
         text:
           aiSyncState.status === 'capturing'
-            ? aiSyncState.message || 'AI 싱크 오디오 수집 중…'
-            : aiSyncState.message || 'AI 싱크 분석 중…',
+            ? aiSyncState.message || t('noticeAiCapturing', undefined, 'Capturing audio for AI Sync…')
+            : aiSyncState.message || t('noticeAiAnalyzing', undefined, 'Analyzing AI Sync…'),
       });
     }
 
@@ -1084,6 +1120,7 @@ export class SubtitlesTab {
         level: lvl,
         dotCls: lvl === 'error' ? 'is-error' : lvl === 'warn' ? 'is-est' : 'is-ok',
         text: n.message,
+        autoDismissMs: Number(n.autoDismissMs) > 0 ? Number(n.autoDismissMs) : 0,
       });
     }
 
@@ -1095,9 +1132,9 @@ export class SubtitlesTab {
         signature: `manual:${deltaStr}`,
         level: 'info',
         dotCls: 'is-ok',
-        text: `수동 싱크 보정 ${deltaStr}`,
+        text: t('noticeManualSync', [deltaStr], 'Manual sync offset $1'),
         action: {
-          label: '초기화',
+          label: t('btnReset', undefined, 'Reset'),
           onClick: () => {
             if (this._onResetSync) this._onResetSync();
           },
@@ -1105,12 +1142,13 @@ export class SubtitlesTab {
       });
     }
 
-    // Clean up resolved notices from order/dismissal maps so future runs re-appear cleanly
+    // Clean up resolved notices from order/dismissal/timer maps so future runs re-appear cleanly
     const activeKeys = new Set(candidates.map((c) => c.key));
     for (const k of Array.from(this._noticeOrder.keys())) {
       if (!activeKeys.has(k)) {
         this._noticeOrder.delete(k);
         this._dismissedNoticeSigs.delete(k);
+        this._clearNoticeAutoDismissTimer(k);
       }
     }
 
@@ -1118,12 +1156,34 @@ export class SubtitlesTab {
     const visibleItems = [];
     for (const item of candidates) {
       if (this._dismissedNoticeSigs.get(item.key) === item.signature) {
+        this._clearNoticeAutoDismissTimer(item.key);
         continue;
       }
       if (!this._noticeOrder.has(item.key)) {
         this._noticeOrder.set(item.key, ++this._noticeSeq);
       }
       visibleItems.push(item);
+    }
+
+    // Sync client-side auto-dismiss timers for transient notices
+    const visibleByKey = new Map(visibleItems.map((i) => [i.key, i]));
+    for (const key of Array.from(this._noticeAutoDismissTimers.keys())) {
+      const item = visibleByKey.get(key);
+      const existing = this._noticeAutoDismissTimers.get(key);
+      if (!item || !item.autoDismissMs || (existing && existing.signature !== item.signature)) {
+        this._clearNoticeAutoDismissTimer(key);
+      }
+    }
+    for (const item of visibleItems) {
+      if (item.autoDismissMs > 0 && !this._noticeAutoDismissTimers.has(item.key)) {
+        const timerId = setTimeout(() => {
+          this._dismissNotice(item.key, item.signature);
+        }, item.autoDismissMs);
+        this._noticeAutoDismissTimers.set(item.key, {
+          signature: item.signature,
+          timerId,
+        });
+      }
     }
 
     visibleItems.sort(
@@ -1197,8 +1257,9 @@ export class SubtitlesTab {
       dismissBtn.type = 'button';
       dismissBtn.className = 'dlp-notice-dismiss';
       dismissBtn.textContent = '×';
-      dismissBtn.title = '알림 닫기';
-      dismissBtn.setAttribute('aria-label', '알림 닫기');
+      const dismissLabel = t('noticeDismissAria', undefined, 'Dismiss notification');
+      dismissBtn.title = dismissLabel;
+      dismissBtn.setAttribute('aria-label', dismissLabel);
       dismissBtn.addEventListener('click', () => {
         this._dismissNotice(item.key, item.signature);
       });

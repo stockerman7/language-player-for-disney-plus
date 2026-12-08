@@ -3,6 +3,9 @@
 //   2) [청크]: Independent Chunk LLM API key, lightweight model, auto-preprocess & search tab policy
 
 import { CHUNK_MODELS, DEFAULT_CHUNK_API, GEMINI_MODELS } from '../storage/settings.js';
+import { t } from '../core/i18n.js';
+
+const GEMINI_API_KEY_URL = 'https://aistudio.google.com/apikey';
 
 function formatDelta001(n) {
   const rounded = Math.round(Number(n || 0) * 100) / 100;
@@ -45,6 +48,41 @@ function createEyeIconSvg(visible) {
   return svg;
 }
 
+function createExternalLinkIconSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const box = document.createElementNS(ns, 'path');
+  box.setAttribute('d', 'M14 4h6v6');
+  const arrow = document.createElementNS(ns, 'path');
+  arrow.setAttribute('d', 'M10 14 20 4');
+  const frame = document.createElementNS(ns, 'path');
+  frame.setAttribute('d', 'M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5');
+  svg.append(frame, box, arrow);
+  return svg;
+}
+
+function createGetApiKeyLink() {
+  const link = document.createElement('a');
+  link.className = 'dlp-api-key-link';
+  link.href = GEMINI_API_KEY_URL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = t('apiGetKeyTitle', undefined, 'Get a Gemini API key in Google AI Studio');
+
+  const label = document.createElement('span');
+  label.textContent = t('apiGetKeyLink', undefined, 'Get API Key');
+  link.append(label, createExternalLinkIconSvg());
+  return link;
+}
+
 export class ApiTab {
   constructor({
     onSaveApiConfig,
@@ -81,10 +119,10 @@ export class ApiTab {
     const subTabsBar = document.createElement('div');
     subTabsBar.className = 'dlp-style-seg';
     subTabsBar.setAttribute('role', 'tablist');
-    subTabsBar.setAttribute('aria-label', 'API 설정 대상 선택');
+    subTabsBar.setAttribute('aria-label', t('apiSubtabAria', undefined, 'Choose API settings section'));
 
-    this._aiSubTabBtn = this._buildSubTabButton('aiSync', 'AI 싱크', true);
-    this._chunkSubTabBtn = this._buildSubTabButton('chunk', '청크', false);
+    this._aiSubTabBtn = this._buildSubTabButton('aiSync', t('hdrAiSyncLabel', undefined, 'AI Sync'), true);
+    this._chunkSubTabBtn = this._buildSubTabButton('chunk', t('hdrAiChunkLabel', undefined, 'AI Chunk'), false);
     this._aiSubTabDot = this._aiSubTabBtn.querySelector('.dlp-style-subtab-dot');
     this._chunkSubTabDot = this._chunkSubTabBtn.querySelector('.dlp-style-subtab-dot');
 
@@ -156,7 +194,7 @@ export class ApiTab {
     const titleWrap = document.createElement('div');
     titleWrap.className = 'dlp-card-title';
     const titleText = document.createElement('span');
-    titleText.textContent = 'AI 싱크 API 설정';
+    titleText.textContent = t('apiAiSyncCardTitle', undefined, 'AI Sync API Settings');
     const tag = document.createElement('span');
     tag.className = 'dlp-card-tag';
     tag.textContent = 'AI SYNC';
@@ -169,11 +207,11 @@ export class ApiTab {
     keyLabelRow.className = 'dlp-field-row dlp-api-label-row';
     const keyLabel = document.createElement('span');
     keyLabel.className = 'dlp-field-label';
-    keyLabel.textContent = 'Gemini API 키';
+    keyLabel.textContent = t('apiKeyLabel', undefined, 'Gemini API Key');
     this._keyStateVal = document.createElement('span');
     this._keyStateVal.className = 'dlp-field-val';
-    this._keyStateVal.textContent = '미입력';
-    keyLabelRow.append(keyLabel, this._keyStateVal);
+    this._keyStateVal.textContent = t('apiKeyUnset', undefined, 'Not set');
+    keyLabelRow.append(keyLabel, this._keyStateVal, createGetApiKeyLink());
 
     const keyInputRow = document.createElement('div');
     keyInputRow.className = 'dlp-api-input-row';
@@ -203,7 +241,7 @@ export class ApiTab {
     modelLabelRow.className = 'dlp-field-row';
     const modelLabel = document.createElement('span');
     modelLabel.className = 'dlp-field-label';
-    modelLabel.textContent = 'AI 모델 선택 (가성비 옵션)';
+    modelLabel.textContent = t('apiModelLabel', undefined, 'Model');
     modelLabelRow.appendChild(modelLabel);
 
     this._modelSelect = document.createElement('select');
@@ -231,13 +269,13 @@ export class ApiTab {
     this._saveBtn = document.createElement('button');
     this._saveBtn.type = 'button';
     this._saveBtn.className = 'dlp-btn dlp-btn-primary';
-    this._saveBtn.textContent = '저장';
+    this._saveBtn.textContent = t('apiBtnSave', undefined, 'Save');
     this._saveBtn.addEventListener('click', () => this._handleSave());
 
     this._testBtn = document.createElement('button');
     this._testBtn.type = 'button';
     this._testBtn.className = 'dlp-btn';
-    this._testBtn.textContent = '연결 테스트';
+    this._testBtn.textContent = t('apiBtnTest', undefined, 'Test Connection');
     this._testBtn.addEventListener('click', () => this._handleTest());
 
     btnRow.append(this._saveBtn, this._testBtn);
@@ -255,17 +293,21 @@ export class ApiTab {
     syncHeader.className = 'dlp-card-header';
     const syncTitle = document.createElement('div');
     syncTitle.className = 'dlp-card-title';
-    syncTitle.textContent = 'AI 자동 싱크 상태';
+    syncTitle.textContent = t('apiAiStatusCardTitle', undefined, 'AI Auto-Sync Status');
     syncHeader.appendChild(syncTitle);
 
     this._aiStatusSummary = document.createElement('div');
     this._aiStatusSummary.className = 'dlp-api-status-box';
-    this._aiStatusSummary.textContent = '대기 중 · 상단 AI 스위치를 켜거나 아래 버튼으로 실행하세요.';
+    this._aiStatusSummary.textContent = t(
+      'apiAiStatusIdle',
+      undefined,
+      'Idle · Turn on the top AI Sync switch or click below to run.'
+    );
 
     this._runNowBtn = document.createElement('button');
     this._runNowBtn.type = 'button';
     this._runNowBtn.className = 'dlp-btn dlp-btn-primary';
-    this._runNowBtn.textContent = '지금 AI 자동 싱크 실행 (0.01초 정밀)';
+    this._runNowBtn.textContent = t('apiRunAiSyncBtn', undefined, 'Run AI Auto-Sync Now (0.01s)');
     this._runNowBtn.addEventListener('click', () => this._handleRunNow());
 
     syncCard.append(syncHeader, this._aiStatusSummary, this._runNowBtn);
@@ -275,18 +317,26 @@ export class ApiTab {
     const p1 = document.createElement('p');
     p1.className = 'dlp-tip-p';
     const s1 = document.createElement('strong');
-    s1.textContent = '동작 방식: ';
+    s1.textContent = t('apiAiTipHowTitle', undefined, 'How it works: ');
     const t1 = document.createTextNode(
-      '현재 재생 중인 Disney+ 오디오를 소리 끊김 없이 8.5초간 샘플링하고, Gemini 오디오 분석 + 목소리 대역(300~3400Hz) 10ms 에너지 감지로 자막의 시작/끝 시점을 미세 정렬합니다.'
+      t(
+        'apiAiTipHowBody',
+        undefined,
+        'Samples 8.5 seconds of Disney+ tab audio without interruption and combines Gemini audio analysis with 300–3400Hz voice energy onset detection (10ms) to align subtitle timing.'
+      )
     );
     p1.append(s1, t1);
 
     const p2 = document.createElement('p');
     p2.className = 'dlp-tip-p';
     const s2 = document.createElement('strong');
-    s2.textContent = '보안: ';
+    s2.textContent = t('apiAiTipSecTitle', undefined, 'Privacy: ');
     const t2 = document.createTextNode(
-      'API 키는 브라우저 로컬 저장소(chrome.storage.local)에만 보관되며 Gemini 공식 API 호출 외 외부로 전송되지 않습니다.'
+      t(
+        'apiAiTipSecBody',
+        undefined,
+        "Your API key stays strictly in local browser storage (chrome.storage.local) and is sent only to Google's official Gemini API."
+      )
     );
     p2.append(s2, t2);
     tip.append(p1, p2);
@@ -308,10 +358,10 @@ export class ApiTab {
     const titleWrap = document.createElement('div');
     titleWrap.className = 'dlp-card-title';
     const titleText = document.createElement('span');
-    titleText.textContent = '청크 분석 API 설정';
+    titleText.textContent = t('apiChunkCardTitle', undefined, 'AI Chunk API Settings');
     const tag = document.createElement('span');
     tag.className = 'dlp-card-tag';
-    tag.textContent = 'CHUNK';
+    tag.textContent = 'AI CHUNK';
     titleWrap.append(titleText, tag);
     cardHeader.appendChild(titleWrap);
 
@@ -322,11 +372,11 @@ export class ApiTab {
     keyLabelRow.className = 'dlp-field-row dlp-api-label-row';
     const keyLabel = document.createElement('span');
     keyLabel.className = 'dlp-field-label';
-    keyLabel.textContent = 'Gemini API 키';
+    keyLabel.textContent = t('apiKeyLabel', undefined, 'Gemini API Key');
     this._chunkKeyStateVal = document.createElement('span');
     this._chunkKeyStateVal.className = 'dlp-field-val';
-    this._chunkKeyStateVal.textContent = '미입력';
-    keyLabelRow.append(keyLabel, this._chunkKeyStateVal);
+    this._chunkKeyStateVal.textContent = t('apiKeyUnset', undefined, 'Not set');
+    keyLabelRow.append(keyLabel, this._chunkKeyStateVal, createGetApiKeyLink());
 
     const keyInputRow = document.createElement('div');
     keyInputRow.className = 'dlp-api-input-row';
@@ -357,7 +407,7 @@ export class ApiTab {
     modelLabelRow.className = 'dlp-field-row';
     const modelLabel = document.createElement('span');
     modelLabel.className = 'dlp-field-label';
-    modelLabel.textContent = '청크 분석 모델 (Gemini 경량)';
+    modelLabel.textContent = t('apiModelLabel', undefined, 'Model');
     modelLabelRow.appendChild(modelLabel);
 
     this._chunkModelSelect = document.createElement('select');
@@ -386,13 +436,13 @@ export class ApiTab {
     this._chunkSaveBtn = document.createElement('button');
     this._chunkSaveBtn.type = 'button';
     this._chunkSaveBtn.className = 'dlp-btn dlp-btn-primary';
-    this._chunkSaveBtn.textContent = '저장';
+    this._chunkSaveBtn.textContent = t('apiBtnSave', undefined, 'Save');
     this._chunkSaveBtn.addEventListener('click', () => this._handleSaveChunk());
 
     this._chunkTestBtn = document.createElement('button');
     this._chunkTestBtn.type = 'button';
     this._chunkTestBtn.className = 'dlp-btn';
-    this._chunkTestBtn.textContent = '연결 테스트';
+    this._chunkTestBtn.textContent = t('apiBtnTest', undefined, 'Test Connection');
     this._chunkTestBtn.addEventListener('click', () => this._handleTestChunk());
 
     btnRow.append(this._chunkSaveBtn, this._chunkTestBtn);
@@ -410,7 +460,7 @@ export class ApiTab {
     optHeader.className = 'dlp-card-header';
     const optTitle = document.createElement('div');
     optTitle.className = 'dlp-card-title';
-    optTitle.textContent = '사전 분석 & 검색 탭 옵션';
+    optTitle.textContent = t('apiChunkOptCardTitle', undefined, 'Pre-Analysis & Search Tab Options');
     optHeader.appendChild(optTitle);
 
     // Auto-preprocess checkbox
@@ -428,7 +478,7 @@ export class ApiTab {
 
     const autoTitle = document.createElement('span');
     autoTitle.className = 'dlp-checkbox-title';
-    autoTitle.textContent = '재생 구간 청크 자동 사전 분석 (2~3분 단위)';
+    autoTitle.textContent = t('apiChunkAutoLabel', undefined, 'Auto pre-analyze upcoming chunks (2–3 min window)');
     autoWrap.append(this._chunkAutoCheckbox, autoTitle);
 
     // Search tab mode segmented toggle
@@ -438,7 +488,7 @@ export class ApiTab {
     tabLabelRow.className = 'dlp-field-row';
     const tabLabel = document.createElement('span');
     tabLabel.className = 'dlp-field-label';
-    tabLabel.textContent = '검색 탭 열기 방식';
+    tabLabel.textContent = t('apiSearchTabLabel', undefined, 'Search tab behavior');
     tabLabelRow.appendChild(tabLabel);
 
     const seg = document.createElement('div');
@@ -446,7 +496,7 @@ export class ApiTab {
     this._tabReuseBtn = document.createElement('button');
     this._tabReuseBtn.type = 'button';
     this._tabReuseBtn.className = 'dlp-seg-btn is-active';
-    this._tabReuseBtn.textContent = '전용 검색 탭 1개 재사용';
+    this._tabReuseBtn.textContent = t('apiSearchTabReuse', undefined, 'Reuse 1 Search Tab');
     this._tabReuseBtn.addEventListener('click', () => {
       if (this._onSaveChunkApiConfig) {
         this._onSaveChunkApiConfig({ searchTabMode: 'reuse' });
@@ -456,7 +506,7 @@ export class ApiTab {
     this._tabNewBtn = document.createElement('button');
     this._tabNewBtn.type = 'button';
     this._tabNewBtn.className = 'dlp-seg-btn';
-    this._tabNewBtn.textContent = '매번 새 탭 열기';
+    this._tabNewBtn.textContent = t('apiSearchTabNew', undefined, 'Open New Tab');
     this._tabNewBtn.addEventListener('click', () => {
       if (this._onSaveChunkApiConfig) {
         this._onSaveChunkApiConfig({ searchTabMode: 'new' });
@@ -469,7 +519,7 @@ export class ApiTab {
     this._clearChunkCacheBtn = document.createElement('button');
     this._clearChunkCacheBtn.type = 'button';
     this._clearChunkCacheBtn.className = 'dlp-btn';
-    this._clearChunkCacheBtn.textContent = '청크 캐시 초기화';
+    this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset Chunk Cache');
     this._clearChunkCacheBtn.addEventListener('click', () => this._handleClearChunkCache());
 
     optCard.append(optHeader, autoWrap, tabField, this._clearChunkCacheBtn);
@@ -480,36 +530,52 @@ export class ApiTab {
     const p0 = document.createElement('p');
     p0.className = 'dlp-tip-p';
     const s0 = document.createElement('strong');
-    s0.textContent = '동작 방식: ';
+    s0.textContent = t('apiChunkTipHowTitle', undefined, 'How it works: ');
     const t0 = document.createTextNode(
-      '현재 재생 위치 기준 앞으로 약 2~3분(60줄)씩 슬라이딩 윈도우로 분석해 API 사용량을 최소화합니다. 분석된 에피소드는 로컬 캐시에 영구 보관되어 재시청·새로고침 시 API를 다시 호출하지 않습니다.'
+      t(
+        'apiChunkTipHowBody',
+        undefined,
+        'Analyzes ~60 cues (2–3 min) ahead using a sliding window to minimize API usage. Analyzed episodes are cached locally so reloads and rewatches use 0 API calls.'
+      )
     );
     p0.append(s0, t0);
 
     const p1 = document.createElement('p');
     p1.className = 'dlp-tip-p';
     const s1 = document.createElement('strong');
-    s1.textContent = '호버 조회 팁: ';
+    s1.textContent = t('apiChunkTipHoverTitle', undefined, 'Hover tips: ');
     const t1 = document.createTextNode(
-      '기본 호버는 밑줄 표시된 핵심 청크(구동사·관용구·유명인)에 반응하며, 개별 단어가 궁금할 때는 Alt(Option) 키를 누른 채 마우스를 올리면 바로 검색할 수 있습니다.'
+      t(
+        'apiChunkTipHoverBody',
+        undefined,
+        'Hover underlined chunks (phrasal verbs, idioms, cultural icons) for instant definitions. Hold Alt(Option)+Hover to look up & add any word as a chunk, or Shift+Hover to remove an unwanted chunk.'
+      )
     );
     p1.append(s1, t1);
 
     const p2 = document.createElement('p');
     p2.className = 'dlp-tip-p';
     const s2 = document.createElement('strong');
-    s2.textContent = '독립 저장 · 폴백 지원: ';
+    s2.textContent = t('apiChunkTipFallbackTitle', undefined, 'Independent & offline fallback: ');
     const t2 = document.createTextNode(
-      '청크 API 키는 AI 싱크 설정과 분리되어 로컬 저장소에만 보관되며, 키가 없거나 한도 초과 시 내장 구동사·관용구 사전으로 중단 없이 동작합니다.'
+      t(
+        'apiChunkTipFallbackBody',
+        undefined,
+        'The Chunk API key is stored separately from AI Sync. Without a key or when quota is reached, a built-in phrasal verb & idiom dictionary keeps Chunk Mode working.'
+      )
     );
     p2.append(s2, t2);
 
     const p3 = document.createElement('p');
     p3.className = 'dlp-tip-p dlp-tip-warn';
     const s3 = document.createElement('strong');
-    s3.textContent = '캐시 초기화 주의: ';
+    s3.textContent = t('apiChunkTipCacheWarnTitle', undefined, 'Cache reset warning: ');
     const t3 = document.createTextNode(
-      '청크 캐시를 초기화하면 저장된 분석 결과가 삭제되어, 해당 에피소드를 다시 시청할 때 청크 API가 재호출되며 분당/일일 요청 한도가 추가로 소모됩니다.'
+      t(
+        'apiChunkTipCacheWarnBody',
+        undefined,
+        'Resetting the chunk cache deletes saved episode analyses, causing API calls (and RPM/RPD quota) to be consumed again when rewatching those episodes.'
+      )
     );
     p3.append(s3, t3);
     tip.append(p0, p1, p2, p3);
@@ -521,7 +587,9 @@ export class ApiTab {
   _setKeyVisibilityIcon(btn, visible) {
     btn.textContent = '';
     btn.appendChild(createEyeIconSvg(visible));
-    const label = visible ? 'API 키 숨기기' : 'API 키 보기';
+    const label = visible
+      ? t('apiKeyHide', undefined, 'Hide API key')
+      : t('apiKeyShow', undefined, 'Show API key');
     btn.title = label;
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', String(Boolean(visible)));
@@ -550,7 +618,9 @@ export class ApiTab {
     this._lastSavedKey = apiKey;
     this._lastSavedModel = model;
     this.showNotice(
-      apiKey ? 'API 키와 모델 설정이 저장되었습니다.' : 'API 키가 비워졌습니다.',
+      apiKey
+        ? t('apiFeedbackSaved', undefined, 'API key and model settings saved.')
+        : t('apiFeedbackCleared', undefined, 'API key cleared.'),
       apiKey ? 'ok' : 'info',
       'aiSync'
     );
@@ -561,26 +631,30 @@ export class ApiTab {
     const apiKey = this._keyInput.value.trim();
     const model = this._modelSelect.value;
     if (!apiKey) {
-      this.showNotice('Gemini API 키를 먼저 입력해 주세요.', 'error', 'aiSync');
+      this.showNotice(t('apiFeedbackEnterKey', undefined, 'Please enter your Gemini API key first.'), 'error', 'aiSync');
       return;
     }
 
     this._testing = true;
     this._testBtn.disabled = true;
-    this._testBtn.textContent = '테스트 중…';
-    this.showNotice(`${model} 연결 확인 중…`, 'info', 'aiSync');
+    this._testBtn.textContent = t('apiBtnTesting', undefined, 'Testing…');
+    this.showNotice(t('apiFeedbackTesting', [model], 'Checking connection to $1…'), 'info', 'aiSync');
 
     try {
       const res = await this._onTestConnection({ apiKey, model });
       if (res && res.ok) {
-        this.showNotice(`연결 성공 · ${res.model} (${res.latencyMs}ms)`, 'ok', 'aiSync');
+        this.showNotice(t('apiFeedbackTestOk', [res.model, res.latencyMs], 'Connected · $1 ($2ms)'), 'ok', 'aiSync');
       } else {
-        this.showNotice(res?.error || '연결 테스트에 실패했습니다.', 'error', 'aiSync');
+        this.showNotice(
+          res?.error || t('apiFeedbackTestFail', undefined, 'Connection test failed.'),
+          'error',
+          'aiSync'
+        );
       }
     } finally {
       this._testing = false;
       this._testBtn.disabled = false;
-      this._testBtn.textContent = '연결 테스트';
+      this._testBtn.textContent = t('apiBtnTest', undefined, 'Test Connection');
     }
   }
 
@@ -593,7 +667,9 @@ export class ApiTab {
     this._lastSavedChunkKey = apiKey;
     this._lastSavedChunkModel = model;
     this.showNotice(
-      apiKey ? '청크 API 키와 모델 설정이 저장되었습니다.' : '청크 API 키가 비워졌습니다 (로컬 사전 폴백 사용).',
+      apiKey
+        ? t('apiFeedbackChunkSaved', undefined, 'Chunk API key and model settings saved.')
+        : t('apiFeedbackChunkCleared', undefined, 'Chunk API key cleared (using built-in dictionary fallback).'),
       apiKey ? 'ok' : 'info',
       'chunk'
     );
@@ -604,39 +680,47 @@ export class ApiTab {
     const apiKey = this._chunkKeyInput.value.trim();
     const model = this._chunkModelSelect.value;
     if (!apiKey) {
-      this.showNotice('청크용 Gemini API 키를 먼저 입력해 주세요.', 'error', 'chunk');
+      this.showNotice(
+        t('apiFeedbackEnterChunkKey', undefined, 'Please enter your Chunk Gemini API key first.'),
+        'error',
+        'chunk'
+      );
       return;
     }
 
     this._chunkTesting = true;
     this._chunkTestBtn.disabled = true;
-    this._chunkTestBtn.textContent = '테스트 중…';
-    this.showNotice(`${model} 연결 확인 중…`, 'info', 'chunk');
+    this._chunkTestBtn.textContent = t('apiBtnTesting', undefined, 'Testing…');
+    this.showNotice(t('apiFeedbackTesting', [model], 'Checking connection to $1…'), 'info', 'chunk');
 
     try {
       const res = await this._onTestConnection({ apiKey, model });
       if (res && res.ok) {
-        this.showNotice(`연결 성공 · ${res.model} (${res.latencyMs}ms)`, 'ok', 'chunk');
+        this.showNotice(t('apiFeedbackTestOk', [res.model, res.latencyMs], 'Connected · $1 ($2ms)'), 'ok', 'chunk');
       } else {
-        this.showNotice(res?.error || '연결 테스트에 실패했습니다.', 'error', 'chunk');
+        this.showNotice(
+          res?.error || t('apiFeedbackTestFail', undefined, 'Connection test failed.'),
+          'error',
+          'chunk'
+        );
       }
     } finally {
       this._chunkTesting = false;
       this._chunkTestBtn.disabled = false;
-      this._chunkTestBtn.textContent = '연결 테스트';
+      this._chunkTestBtn.textContent = t('apiBtnTest', undefined, 'Test Connection');
     }
   }
 
   async _handleClearChunkCache() {
     if (!this._onClearChunkCache) return;
     this._clearChunkCacheBtn.disabled = true;
-    this._clearChunkCacheBtn.textContent = '초기화 중…';
+    this._clearChunkCacheBtn.textContent = t('apiClearCacheBusy', undefined, 'Resetting…');
     try {
       await this._onClearChunkCache();
-      this.showNotice('저장된 청크 캐시가 초기화되었습니다.', 'ok', 'chunk');
+      this.showNotice(t('apiFeedbackCacheCleared', undefined, 'Saved chunk cache has been reset.'), 'ok', 'chunk');
     } finally {
       this._clearChunkCacheBtn.disabled = false;
-      this._clearChunkCacheBtn.textContent = '청크 캐시 초기화';
+      this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset Chunk Cache');
     }
   }
 
@@ -646,7 +730,11 @@ export class ApiTab {
     const model = this._modelSelect.value;
 
     if (!apiKey) {
-      this.showNotice('Gemini API 키를 먼저 입력하고 저장해 주세요.', 'error', 'aiSync');
+      this.showNotice(
+        t('apiFeedbackEnterAndSaveKey', undefined, 'Please enter and save your Gemini API key first.'),
+        'error',
+        'aiSync'
+      );
       return;
     }
 
@@ -659,12 +747,12 @@ export class ApiTab {
 
     this._running = true;
     this._runNowBtn.disabled = true;
-    this._runNowBtn.textContent = 'AI 싱크 분석 중…';
+    this._runNowBtn.textContent = t('apiRunAiSyncBusy', undefined, 'Analyzing AI Sync…');
     try {
       const res = await this._onRunAiSync();
       if (res && res.ok) {
         this.showNotice(
-          `싱크 완료 · AI 싱크 ${formatDelta001(res.startOffset)} (${res.matchedCount}문장 일치)`,
+          t('apiFeedbackAiDone', [formatDelta001(res.startOffset), res.matchedCount], 'Synced · AI Sync $1 ($2 lines matched)'),
           'ok',
           'aiSync'
         );
@@ -674,7 +762,7 @@ export class ApiTab {
     } finally {
       this._running = false;
       this._runNowBtn.disabled = false;
-      this._runNowBtn.textContent = '지금 AI 자동 싱크 실행 (0.01초 정밀)';
+      this._runNowBtn.textContent = t('apiRunAiSyncBtn', undefined, 'Run AI Auto-Sync Now (0.01s)');
     }
   }
 
@@ -693,7 +781,9 @@ export class ApiTab {
       this._updateModelDescription(savedModel);
     }
 
-    this._keyStateVal.textContent = savedKey ? '저장됨' : '미입력';
+    this._keyStateVal.textContent = savedKey
+      ? t('apiKeySaved', undefined, 'Saved')
+      : t('apiKeyUnset', undefined, 'Not set');
 
     const chunkCfg = settings.chunkApi || DEFAULT_CHUNK_API;
     const savedChunkKey = chunkCfg.apiKey || '';
@@ -712,7 +802,9 @@ export class ApiTab {
       this._updateChunkModelDescription(savedChunkModel);
     }
 
-    this._chunkKeyStateVal.textContent = savedChunkKey ? '저장됨' : '미입력';
+    this._chunkKeyStateVal.textContent = savedChunkKey
+      ? t('apiKeySaved', undefined, 'Saved')
+      : t('apiKeyUnset', undefined, 'Not set');
     this._chunkAutoCheckbox.checked = chunkCfg.autoPreprocess !== false;
 
     const isReuse = chunkCfg.searchTabMode !== 'new';
@@ -725,18 +817,31 @@ export class ApiTab {
 
     const aiState = adapterState?.aiSync || {};
     if (aiState.status === 'capturing') {
-      this._aiStatusSummary.textContent = aiState.message || '오디오 샘플 수집 중 (8.5초)…';
-    } else if (aiState.status === 'analyzing') {
-      this._aiStatusSummary.textContent = aiState.message || 'Gemini 오디오 정밀 분석 중…';
-    } else if (aiState.status === 'error' && aiState.error) {
-      this._aiStatusSummary.textContent = `오류: ${aiState.error}`;
-    } else if (aiState.active && aiCfg.enabled) {
       this._aiStatusSummary.textContent =
-        `적용됨 (${aiState.model || savedModel}) · AI 싱크 ${formatDelta001(aiState.startOffset)}`;
+        aiState.message || t('apiAiStatusCapturing', undefined, 'Capturing audio sample (8.5s)…');
+    } else if (aiState.status === 'analyzing') {
+      this._aiStatusSummary.textContent =
+        aiState.message || t('apiAiStatusAnalyzing', undefined, 'Analyzing audio with Gemini…');
+    } else if (aiState.status === 'error' && aiState.error) {
+      this._aiStatusSummary.textContent = t('apiAiStatusError', [aiState.error], 'Error: $1');
+    } else if (aiState.active && aiCfg.enabled) {
+      this._aiStatusSummary.textContent = t(
+        'apiAiStatusApplied',
+        [aiState.model || savedModel, formatDelta001(aiState.startOffset)],
+        'Active ($1) · AI Sync $2'
+      );
     } else if (aiState.active && !aiCfg.enabled) {
-      this._aiStatusSummary.textContent = 'AI 자동 싱크 꺼짐 (상단 AI 스위치를 켜면 즉시 다시 적용됩니다)';
+      this._aiStatusSummary.textContent = t(
+        'apiAiStatusOff',
+        undefined,
+        'AI Auto-Sync is off (turn on the top AI Sync switch to re-apply)'
+      );
     } else {
-      this._aiStatusSummary.textContent = '대기 중 · 상단 AI 스위치를 켜거나 아래 버튼으로 실행하세요.';
+      this._aiStatusSummary.textContent = t(
+        'apiAiStatusIdle',
+        undefined,
+        'Idle · Turn on the top AI Sync switch or click below to run.'
+      );
     }
   }
 }

@@ -2,6 +2,8 @@
 // below Disney+'s minimize button (button.mini-player-enter-icon).
 // Clicking opens the Chrome Side Panel.
 
+import { t } from '../core/i18n.js';
+
 const ISOLATED_EVENTS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'wheel', 'contextmenu'];
 const TRIGGER_SIZE = 36;
 const VERTICAL_GAP_BELOW_MINI = 16;
@@ -175,15 +177,16 @@ export class FloatingTrigger {
     this._trigger = document.createElement('button');
     this._trigger.type = 'button';
     this._trigger.className = 'dlp-trigger';
-    this._trigger.title = 'Language Player 사이드 패널 열기';
-    this._trigger.setAttribute('aria-label', 'Language Player 사이드 패널 열기');
+    const openPanelLabel = t('drawerOpenSidePanel', undefined, 'Open Language Player Side Panel');
+    this._trigger.title = openPanelLabel;
+    this._trigger.setAttribute('aria-label', openPanelLabel);
     this._trigger.appendChild(createSettingsIconSvg());
 
     this._chunkTrigger = document.createElement('button');
     this._chunkTrigger.type = 'button';
     this._chunkTrigger.className = 'dlp-trigger dlp-chunk-trigger';
-    this._chunkTrigger.title = '청크 모드 OFF (클릭하여 켜기)';
-    this._chunkTrigger.setAttribute('aria-label', '청크 모드 토글');
+    this._chunkTrigger.title = t('drawerChunkOffTitle', undefined, 'AI Chunk Mode OFF (Click to turn on)');
+    this._chunkTrigger.setAttribute('aria-label', t('drawerChunkToggleAria', undefined, 'Toggle AI Chunk Mode'));
     this._chunkTrigger.setAttribute('aria-pressed', 'false');
     this._chunkTrigger.appendChild(createChunkIconSvg());
 
@@ -248,8 +251,8 @@ export class FloatingTrigger {
     this._chunkTrigger.classList.toggle('is-active', next);
     this._chunkTrigger.setAttribute('aria-pressed', String(next));
     this._chunkTrigger.title = next
-      ? '청크 모드 ON (클릭하여 끄기)'
-      : '청크 모드 OFF (클릭하여 켜기)';
+      ? t('drawerChunkOnTitle', undefined, 'AI Chunk Mode ON (Click to turn off)')
+      : t('drawerChunkOffTitle', undefined, 'AI Chunk Mode OFF (Click to turn on)');
   }
 
   _applyVisualOpacity(opacity, interactive) {

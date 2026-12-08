@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,7 +14,7 @@
         <span>Language Player</span>
       </div>
       <div class="dlp-header-controls">
-        <label class="dlp-switch-wrap" title="확장 프로그램 On/Off (chrome://extensions/shortcuts)">
+        <label class="dlp-switch-wrap" data-i18n-title="hdrToggleTitle" title="Toggle extension On/Off (chrome://extensions/shortcuts)">
           <span class="dlp-switch-label" id="dlp-enabled-label">ON</span>
           <button
             type="button"
@@ -22,41 +22,44 @@
             class="dlp-switch"
             role="switch"
             aria-checked="true"
-            aria-label="확장 프로그램 On/Off"
+            data-i18n-aria-label="hdrToggleAria"
+            aria-label="Toggle extension On/Off"
           ></button>
         </label>
         <span class="dlp-header-divider" aria-hidden="true"></span>
-        <label class="dlp-switch-wrap" title="영어 청크 분석 · 호버 팝업 · 클릭 1회 재생 On/Off">
-          <span class="dlp-switch-label" id="dlp-chunk-label">청크</span>
-          <button
-            type="button"
-            id="dlp-chunk-switch"
-            class="dlp-switch"
-            role="switch"
-            aria-checked="false"
-            aria-label="청크 모드 On/Off"
-          ></button>
-        </label>
-        <span class="dlp-header-divider" aria-hidden="true"></span>
-        <label class="dlp-switch-wrap" title="Gemini AI 자동 싱크 On/Off (0.01초 정밀)">
-          <span class="dlp-switch-label" id="dlp-ai-label">AI 싱크</span>
+        <label class="dlp-switch-wrap" data-i18n-title="hdrAiSyncTitle" title="Gemini AI Auto-Sync On/Off (0.01s precision)">
+          <span class="dlp-switch-label" id="dlp-ai-label" data-i18n="hdrAiSyncLabel">AI Sync</span>
           <button
             type="button"
             id="dlp-ai-switch"
             class="dlp-switch"
             role="switch"
             aria-checked="false"
-            aria-label="AI 자동 싱크 On/Off"
+            data-i18n-aria-label="hdrAiSyncAria"
+            aria-label="Toggle AI Auto-Sync"
+          ></button>
+        </label>
+        <span class="dlp-header-divider" aria-hidden="true"></span>
+        <label class="dlp-switch-wrap" data-i18n-title="hdrAiChunkTitle" title="English AI Chunk analysis, hover lookup & click 1-shot replay On/Off">
+          <span class="dlp-switch-label" id="dlp-chunk-label" data-i18n="hdrAiChunkLabel">AI Chunk</span>
+          <button
+            type="button"
+            id="dlp-chunk-switch"
+            class="dlp-switch"
+            role="switch"
+            aria-checked="false"
+            data-i18n-aria-label="hdrAiChunkAria"
+            aria-label="Toggle AI Chunk Mode"
           ></button>
         </label>
       </div>
     </header>
 
-    <nav class="dlp-tabs" role="tablist" aria-label="Language Player 메뉴">
-      <button type="button" class="dlp-tab-btn is-active" role="tab" aria-selected="true" data-tab="subtitles">자막</button>
-      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="settings">스타일</button>
-      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="hotkeys">단축키</button>
-      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="api">API</button>
+    <nav class="dlp-tabs" role="tablist" data-i18n-aria-label="navMenuAria" aria-label="Language Player menu">
+      <button type="button" class="dlp-tab-btn is-active" role="tab" aria-selected="true" data-tab="subtitles" data-i18n="tabSubtitles">Subtitles</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="settings" data-i18n="tabStyle">Style</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="hotkeys" data-i18n="tabHotkeys">Hotkeys</button>
+      <button type="button" class="dlp-tab-btn" role="tab" aria-selected="false" data-tab="api" data-i18n="tabApi">API</button>
     </nav>
 
     <main id="dlp-sp-body" class="dlp-drawer-body"></main>
@@ -64,12 +67,13 @@
     <footer class="dlp-sp-footer">
       <div class="dlp-conn-status">
         <span class="dlp-status-dot" id="dlp-conn-dot"></span>
-        <span id="dlp-conn-text">Disney+ 탭 확인 중…</span>
+        <span id="dlp-conn-text" data-i18n="connChecking">Checking Disney+ tab…</span>
       </div>
       <span
         class="dlp-footer-hidden-badge"
         id="dlp-hidden-badge"
-        title="화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작"
+        data-i18n-title="footerHiddenTooltip"
+        title="Overlay hidden only · Transcript & seek remain active"
         style="display: none;"
       ></span>
     </footer>

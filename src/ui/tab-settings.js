@@ -2,6 +2,7 @@
 // with real-time overlay sync and chrome.storage.local persistence.
 
 import { WEIGHT_MAP } from '../storage/settings.js';
+import { t } from '../core/i18n.js';
 
 function stripCcTag(label) {
   return String(label || '')
@@ -15,7 +16,7 @@ function trackOptionLabel(track) {
   if (track.language && cleanLabel && !cleanLabel.toLowerCase().includes(track.language.toLowerCase())) {
     parts.push(`(${track.language})`);
   }
-  if (track.forced) parts.push('[강제]');
+  if (track.forced) parts.push(t('styleForcedTag', undefined, '[Forced]'));
   return parts.join(' ');
 }
 
@@ -51,11 +52,11 @@ export class SettingsTab {
     const subtabBar = document.createElement('div');
     subtabBar.className = 'dlp-style-seg';
     subtabBar.setAttribute('role', 'tablist');
-    subtabBar.setAttribute('aria-label', '자막 종류 선택');
+    subtabBar.setAttribute('aria-label', t('styleSubtabAria', undefined, 'Choose subtitle track'));
 
     const slotDefs = [
-      { slot: 'primary', label: '주 자막' },
-      { slot: 'secondary', label: '보조 자막' },
+      { slot: 'primary', label: t('slotPrimary', undefined, 'Primary') },
+      { slot: 'secondary', label: t('slotSecondary', undefined, 'Secondary') },
     ];
     for (const def of slotDefs) {
       const btn = document.createElement('button');
@@ -96,8 +97,8 @@ export class SettingsTab {
     const list = document.createElement('div');
     list.className = 'dlp-section-list';
 
-    this._cards.primary = this._buildCard('primary', '주 자막', 'PRIMARY');
-    this._cards.secondary = this._buildCard('secondary', '보조 자막', 'SECONDARY');
+    this._cards.primary = this._buildCard('primary', t('slotPrimary', undefined, 'Primary'), 'PRIMARY');
+    this._cards.secondary = this._buildCard('secondary', t('slotSecondary', undefined, 'Secondary'), 'SECONDARY');
 
     list.append(this._cards.primary.root, this._cards.secondary.root);
     this._scrollEl.appendChild(list);
@@ -149,14 +150,14 @@ export class SettingsTab {
     switchWrap.className = 'dlp-switch-wrap';
     const switchLabel = document.createElement('span');
     switchLabel.className = 'dlp-switch-label';
-    switchLabel.textContent = '자막 가리기';
+    switchLabel.textContent = t('styleHideSub', undefined, 'Hide subtitles');
     const hideSwitch = document.createElement('button');
     hideSwitch.type = 'button';
     hideSwitch.className = 'dlp-switch';
     hideSwitch.setAttribute('role', 'switch');
     hideSwitch.setAttribute('aria-checked', 'false');
-    hideSwitch.setAttribute('aria-label', `${title} 가리기`);
-    hideSwitch.title = '화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작';
+    hideSwitch.setAttribute('aria-label', t('styleHideSubAria', [title], 'Hide $1 subtitles'));
+    hideSwitch.title = t('footerHiddenTooltip', undefined, 'Overlay hidden only · Transcript & seek remain active');
     hideSwitch.addEventListener('click', () => {
       const next = hideSwitch.getAttribute('aria-checked') !== 'true';
       this._onUpdateTrack(slot, { hidden: next });
@@ -165,7 +166,7 @@ export class SettingsTab {
     header.append(titleWrap, switchWrap);
 
     // 1. Language selector
-    const langField = this._createField('학습 언어 지정');
+    const langField = this._createField(t('styleLangLabel', undefined, 'Subtitle language'));
     const langSelect = document.createElement('select');
     langSelect.className = 'dlp-select';
     langSelect.addEventListener('change', () => {
@@ -173,8 +174,8 @@ export class SettingsTab {
     });
     langField.wrap.appendChild(langSelect);
 
-    // 2. Vertical position slider + "화면에서 위치 조절" toggle
-    const posField = this._createField('위치 (세로 위치)', '10%');
+    // 2. Vertical position slider + drag toggle
+    const posField = this._createField(t('stylePosLabel', undefined, 'Vertical position'), '10%');
     const posSlider = this._createRange(0, 90, 1);
     posSlider.addEventListener('input', () => {
       const val = Number(posSlider.value);
@@ -184,14 +185,14 @@ export class SettingsTab {
     const dragBtn = document.createElement('button');
     dragBtn.type = 'button';
     dragBtn.className = 'dlp-btn';
-    dragBtn.textContent = '화면에서 위치 조절';
+    dragBtn.textContent = t('styleDragBtn', undefined, 'Adjust position on video');
     dragBtn.addEventListener('click', () => {
       this._onToggleDragMode(slot);
     });
     posField.wrap.append(posSlider, dragBtn);
 
     // 3. Scale slider (0.5x ~ 2.5x)
-    const scaleField = this._createField('자막 크기', '1.00×');
+    const scaleField = this._createField(t('styleScaleLabel', undefined, 'Font size'), '1.00×');
     const scaleSlider = this._createRange(0.5, 2.5, 0.05);
     scaleSlider.addEventListener('input', () => {
       const val = Number(scaleSlider.value);
@@ -201,7 +202,7 @@ export class SettingsTab {
     scaleField.wrap.appendChild(scaleSlider);
 
     // 4. Color picker + HEX input
-    const colorField = this._createField('자막 색상');
+    const colorField = this._createField(t('styleColorLabel', undefined, 'Text color'));
     const colorRow = document.createElement('div');
     colorRow.className = 'dlp-color-row';
     const colorPicker = document.createElement('input');
@@ -233,7 +234,7 @@ export class SettingsTab {
     colorField.wrap.appendChild(colorRow);
 
     // 5. Font weight slider (1 ~ 5 -> 300..700)
-    const weightField = this._createField('글씨 굵기', '3 (500)');
+    const weightField = this._createField(t('styleWeightLabel', undefined, 'Font weight'), '3 (500)');
     const weightSlider = this._createRange(1, 5, 1);
     weightSlider.addEventListener('input', () => {
       const lvl = Number(weightSlider.value);
@@ -243,17 +244,20 @@ export class SettingsTab {
     weightField.wrap.appendChild(weightSlider);
 
     // 6. Shadow intensity slider (0 ~ 5)
-    const shadowField = this._createField('그림자 강도', '2');
+    const shadowField = this._createField(t('styleShadowLabel', undefined, 'Shadow strength'), '2');
     const shadowSlider = this._createRange(0, 5, 1);
     shadowSlider.addEventListener('input', () => {
       const lvl = Number(shadowSlider.value);
-      shadowField.val.textContent = lvl === 0 ? '끄기 (0)' : `${lvl}단계`;
+      shadowField.val.textContent =
+        lvl === 0
+          ? t('styleShadowOff', undefined, 'Off (0)')
+          : t('styleShadowLevel', [lvl], 'Level $1');
       this._onUpdateTrack(slot, { shadowLevel: lvl });
     });
     shadowField.wrap.appendChild(shadowSlider);
 
     // 7. Background opacity slider (0% ~ 100%)
-    const bgField = this._createField('배경 불투명도', '0%');
+    const bgField = this._createField(t('styleBgOpacityLabel', undefined, 'Background opacity'), '0%');
     const bgSlider = this._createRange(0, 100, 1);
     bgSlider.addEventListener('input', () => {
       const val = Number(bgSlider.value);
@@ -262,18 +266,18 @@ export class SettingsTab {
     });
     bgField.wrap.appendChild(bgSlider);
 
-    // 8. Line wrap segmented toggle ("한 줄" / "여러 줄")
-    const wrapField = this._createField('줄바꿈');
+    // 8. Line wrap segmented toggle
+    const wrapField = this._createField(t('styleWrapLabel', undefined, 'Line wrap'));
     const seg = document.createElement('div');
     seg.className = 'dlp-segmented';
     const singleBtn = document.createElement('button');
     singleBtn.type = 'button';
     singleBtn.className = 'dlp-seg-btn';
-    singleBtn.textContent = '한 줄';
+    singleBtn.textContent = t('styleWrapSingle', undefined, 'Single line');
     const multiBtn = document.createElement('button');
     multiBtn.type = 'button';
     multiBtn.className = 'dlp-seg-btn';
-    multiBtn.textContent = '여러 줄';
+    multiBtn.textContent = t('styleWrapMulti', undefined, 'Multi-line');
 
     singleBtn.addEventListener('click', () => this._onUpdateTrack(slot, { lineWrap: 'single' }));
     multiBtn.addEventListener('click', () => this._onUpdateTrack(slot, { lineWrap: 'multi' }));
@@ -369,13 +373,16 @@ export class SettingsTab {
     const isHidden = Boolean(cfg.hidden);
     dot.classList.toggle('is-on', isEnabled && !isHidden);
     dot.classList.toggle('is-hidden', isEnabled && isHidden);
-    const label = slot === 'primary' ? '주 자막' : '보조 자막';
+    const label =
+      slot === 'primary'
+        ? t('slotPrimary', undefined, 'Primary')
+        : t('slotSecondary', undefined, 'Secondary');
     if (!isEnabled) {
-      btn.title = `${label} · 사용 안 함`;
+      btn.title = t('styleStatusOff', [label], '$1 · Off');
     } else if (isHidden) {
-      btn.title = `${label} · 가려짐`;
+      btn.title = t('styleStatusHidden', [label], '$1 · Hidden');
     } else {
-      btn.title = `${label} · 표시 중`;
+      btn.title = t('styleStatusShown', [label], '$1 · Visible');
     }
   }
 
@@ -385,13 +392,13 @@ export class SettingsTab {
 
     const noneOpt = document.createElement('option');
     noneOpt.value = 'none';
-    noneOpt.textContent = '사용 안 함';
+    noneOpt.textContent = t('styleTrackNone', undefined, 'Off');
     select.appendChild(noneOpt);
 
     if (tracks.length === 0) {
       const waitOpt = document.createElement('option');
       waitOpt.value = '';
-      waitOpt.textContent = '감지된 자막 트랙 없음 (대기 중)';
+      waitOpt.textContent = t('styleTrackWaiting', undefined, 'No subtitle tracks detected (waiting)');
       select.appendChild(waitOpt);
       return;
     }
@@ -432,7 +439,9 @@ export class SettingsTab {
     c.posSlider.value = String(cfg.verticalPos);
     c.posVal.textContent = `${cfg.verticalPos}%`;
     c.dragBtn.classList.toggle('is-active', isDragging);
-    c.dragBtn.textContent = isDragging ? '위치 조절 완료' : '화면에서 위치 조절';
+    c.dragBtn.textContent = isDragging
+      ? t('styleDragDone', undefined, 'Done adjusting position')
+      : t('styleDragBtn', undefined, 'Adjust position on video');
 
     c.scaleSlider.value = String(cfg.scale);
     c.scaleVal.textContent = `${cfg.scale.toFixed(2)}×`;
@@ -448,7 +457,10 @@ export class SettingsTab {
     c.weightVal.textContent = `${cfg.weightLevel} (${WEIGHT_MAP[cfg.weightLevel] || 500})`;
 
     c.shadowSlider.value = String(cfg.shadowLevel);
-    c.shadowVal.textContent = cfg.shadowLevel === 0 ? '끄기 (0)' : `${cfg.shadowLevel}단계`;
+    c.shadowVal.textContent =
+      cfg.shadowLevel === 0
+        ? t('styleShadowOff', undefined, 'Off (0)')
+        : t('styleShadowLevel', [cfg.shadowLevel], 'Level $1');
 
     c.bgSlider.value = String(cfg.bgOpacity);
     c.bgVal.textContent = `${cfg.bgOpacity}%`;

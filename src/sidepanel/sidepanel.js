@@ -10,6 +10,7 @@ import {
   saveEpisodeBookmarks,
 } from '../storage/bookmarks.js';
 import { DEFAULT_CAPTURE_DURATION_MS, recordAudioStreamClip } from '../core/audio-capture.js';
+import { applyDocumentI18n, t } from '../core/i18n.js';
 import { SubtitlesTab } from '../ui/tab-subtitles.js';
 import { SettingsTab } from '../ui/tab-settings.js';
 import { HotkeysTab } from '../ui/tab-hotkeys.js';
@@ -100,6 +101,8 @@ class SidePanelController {
     this._connText = document.getElementById('dlp-conn-text');
     this._hiddenBadge = document.getElementById('dlp-hidden-badge');
     this._tabButtons = Array.from(document.querySelectorAll('.dlp-tab-btn'));
+
+    applyDocumentI18n(document);
 
     this._hotkeysProxy = {
       setRecording: (recording) => {
@@ -224,7 +227,10 @@ class SidePanelController {
         const apiKey = String(this.settings.get().aiSync?.apiKey || '').trim();
         if (!apiKey) {
           this._selectTab('api');
-          this.apiTab.showNotice('AI 자동 싱크를 사용하려면 먼저 Gemini API 키를 입력하고 저장해 주세요.', 'error');
+          this.apiTab.showNotice(
+            t('errAiNeedKeyToUse', undefined, 'Enter and save a Gemini API key first to use AI Auto-Sync.'),
+            'error'
+          );
           return;
         }
         this.settings.updateAiSync({ enabled: true });
@@ -796,17 +802,20 @@ class SidePanelController {
 
   async _triggerAiAutoSync() {
     if (this._aiRunning) {
-      return { ok: false, error: 'AI 자동 싱크가 이미 실행 중입니다.' };
+      return { ok: false, error: t('errAiAlreadyRunning', undefined, 'AI Auto-Sync is already running.') };
     }
 
     const apiKey = String(this.settings.get().aiSync?.apiKey || '').trim();
     if (!apiKey) {
       this._selectTab('api');
-      this.apiTab.showNotice('Gemini API 키를 먼저 입력하고 저장해 주세요.', 'error');
-      return { ok: false, error: 'API 키가 설정되지 않았습니다.' };
+      this.apiTab.showNotice(
+        t('apiFeedbackEnterAndSaveKey', undefined, 'Please enter and save your Gemini API key first.'),
+        'error'
+      );
+      return { ok: false, error: t('apiFeedbackEnterAndSaveKey', undefined, 'Please enter and save your Gemini API key first.') };
     }
     if (typeof this.activeTabId !== 'number' || !isDisneyUrl(this.activeTabUrl)) {
-      return { ok: false, error: 'Disney+ 재생 탭에서 실행해 주세요.' };
+      return { ok: false, error: t('errAiNeedDisneyTab', undefined, 'Please run from an active Disney+ playback tab.') };
     }
 
     if (!this.settings.get().aiSync?.enabled) {
@@ -827,7 +836,11 @@ class SidePanelController {
         selfBrowserSurface: 'exclude',
       });
     } catch (err) {
-      const errMsg = `오디오 캡처 시작 실패: ${String(err && err.message ? err.message : err)}`;
+      const errMsg = t(
+        'errAudioCaptureStartFail',
+        [String(err && err.message ? err.message : err)],
+        'Failed to start audio capture: $1'
+      );
       await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
@@ -835,8 +848,12 @@ class SidePanelController {
     try {
       const rawStream = await streamPromise;
       if (rawStream.getAudioTracks().length === 0) {
-        for (const t of rawStream.getTracks()) t.stop();
-        const errMsg = "탭 오디오가 포함되지 않았습니다. 공유 창에서 '탭 오디오 공유'를 켠 상태로 선택해 주세요.";
+        for (const tr of rawStream.getTracks()) tr.stop();
+        const errMsg = t(
+          'errAudioNoTabTrack',
+          undefined,
+          "Tab audio was not shared. Please enable 'Share tab audio' in the prompt."
+        );
         await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
@@ -847,8 +864,12 @@ class SidePanelController {
     } catch (err) {
       const isCancelled = err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
       const errMsg = isCancelled
-        ? '탭 오디오 공유가 취소되었습니다.'
-        : `오디오 캡처 오류: ${String(err && err.message ? err.message : err)}`;
+        ? t('errAudioShareCancelled', undefined, 'Tab audio sharing was cancelled.')
+        : t(
+            'errAudioCaptureFail',
+            [String(err && err.message ? err.message : err)],
+            'Audio capture failed: $1'
+          );
       await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     }
@@ -856,7 +877,7 @@ class SidePanelController {
 
   async _runAiSyncWithStream(stream, { keepStreamAlive = true, isAuto = false } = {}) {
     if (!stream || this._aiRunning) {
-      return { ok: false, error: 'AI 자동 싱크가 이미 실행 중입니다.' };
+      return { ok: false, error: t('errAiAlreadyRunning', undefined, 'AI Auto-Sync is already running.') };
     }
 
     this._aiRunning = true;
@@ -868,13 +889,21 @@ class SidePanelController {
       const startCtx = await this._sendToActiveTab({ type: 'DLP_GET_AI_CONTEXT' });
       if (!startCtx || !startCtx.ok || !startCtx.playbackActive || !startCtx.baseCues?.length) {
         if (isAuto && episodeKey) this._autoAttemptedEpisodes.delete(episodeKey);
-        const errMsg = '자막이 로드된 Disney+ 영상 재생 중에 실행해 주세요.';
+        const errMsg = t(
+          'errAiWaitSubtitles',
+          undefined,
+          'Please wait for subtitles to load before running AI Auto-Sync.'
+        );
         if (!isAuto) await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
       if (startCtx.paused) {
         if (isAuto && episodeKey) this._autoAttemptedEpisodes.delete(episodeKey);
-        const errMsg = '영상이 재생 중일 때 AI 자동 싱크를 실행할 수 있습니다.';
+        const errMsg = t(
+          'errAiMustBePlaying',
+          undefined,
+          'AI Auto-Sync can only run while the video is playing.'
+        );
         if (!isAuto) await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
@@ -883,7 +912,7 @@ class SidePanelController {
       await this._sendToActiveTab({
         type: 'DLP_AI_SYNC_STATUS',
         status: 'capturing',
-        message: `오디오 샘플 수집 중 (${durationSecLabel}초)…`,
+        message: t('statusAiCapturingSec', [durationSecLabel], 'Capturing audio sample ($1s)…'),
       });
 
       // Synchronize contentTime on the EXACT instant the first AudioWorklet PCM chunk arrives
@@ -904,7 +933,7 @@ class SidePanelController {
       });
 
       if (!captureRes || !captureRes.ok) {
-        const errMsg = captureRes?.error || '오디오 녹음에 실패했습니다.';
+        const errMsg = captureRes?.error || t('errAudioRecordGeneric', undefined, 'Audio recording failed.');
         await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
@@ -933,7 +962,11 @@ class SidePanelController {
       await this._refreshFromActiveTab({ keepOnTransientFailure: true });
       return res;
     } catch (err) {
-      const errMsg = `오디오 캡처 오류: ${String(err && err.message ? err.message : err)}`;
+      const errMsg = t(
+        'errAudioCaptureFail',
+        [String(err && err.message ? err.message : err)],
+        'Audio capture failed: $1'
+      );
       await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
       return { ok: false, error: errMsg };
     } finally {
@@ -987,7 +1020,7 @@ class SidePanelController {
     saveEpisodeBookmarks(episodeKey, this._starredKeys);
     this._sendToActiveTab({
       type: 'DLP_SHOW_TOAST',
-      message: `북마크 ${prevCount}개를 모두 삭제했습니다`,
+      message: t('toastBookmarksClearedAll', [prevCount], 'Cleared all $1 bookmarks'),
     });
   }
 
@@ -1014,32 +1047,32 @@ class SidePanelController {
     // Footer status indicator
     if (!isDisneyUrl(this.activeTabUrl)) {
       this._connDot.className = 'dlp-status-dot';
-      this._connText.textContent = 'Disney+ 페이지가 아닙니다';
+      this._connText.textContent = t('connNotDisney', undefined, 'Not a Disney+ page');
     } else if (!this.connected) {
       this._connDot.className = 'dlp-status-dot is-loading';
-      this._connText.textContent = 'Disney+ 연결 대기 중 (새로고침 필요할 수 있음)';
+      this._connText.textContent = t('connWaiting', undefined, 'Waiting for Disney+ (try refreshing)');
     } else if (!this.playbackActive) {
       this._connDot.className = 'dlp-status-dot is-est';
-      this._connText.textContent = 'Disney+ 연결됨 · 영상 재생 대기 중';
+      this._connText.textContent = t('connIdle', undefined, 'Disney+ connected · Waiting for playback');
     } else if (!enabled) {
       this._connDot.className = 'dlp-status-dot';
-      this._connText.textContent = 'Disney+ 연결됨 · 확장 일시 중지됨 (OFF)';
+      this._connText.textContent = t('connPausedExt', undefined, 'Disney+ connected · Paused (OFF)');
     } else {
       this._connDot.className = 'dlp-status-dot is-ok';
-      this._connText.textContent = 'Disney+ 재생 중 · 실시간 연결됨';
+      this._connText.textContent = t('connLive', undefined, 'Disney+ playing · Connected');
     }
 
     if (this._hiddenBadge) {
       const pHidden = Boolean(s.primary?.hidden && s.primary?.language !== 'none');
       const sHidden = Boolean(s.secondary?.hidden && s.secondary?.language !== 'none');
       if (pHidden && sHidden) {
-        this._hiddenBadge.textContent = '주·보조 가림';
+        this._hiddenBadge.textContent = t('footerHiddenBoth', undefined, 'Both Hidden');
         this._hiddenBadge.style.display = 'inline-flex';
       } else if (pHidden) {
-        this._hiddenBadge.textContent = '주 자막 가림';
+        this._hiddenBadge.textContent = t('footerHiddenPrimary', undefined, 'Primary Hidden');
         this._hiddenBadge.style.display = 'inline-flex';
       } else if (sHidden) {
-        this._hiddenBadge.textContent = '보조 자막 가림';
+        this._hiddenBadge.textContent = t('footerHiddenSecondary', undefined, 'Secondary Hidden');
         this._hiddenBadge.style.display = 'inline-flex';
       } else {
         this._hiddenBadge.textContent = '';
