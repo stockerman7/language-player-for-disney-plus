@@ -69,13 +69,37 @@
         <span class="dlp-status-dot" id="dlp-conn-dot"></span>
         <span id="dlp-conn-text" data-i18n="connChecking">Checking Disney+ tab…</span>
       </div>
-      <span
-        class="dlp-footer-hidden-badge"
-        id="dlp-hidden-badge"
-        data-i18n-title="footerHiddenTooltip"
-        title="Overlay hidden only · Transcript & seek remain active"
-        style="display: none;"
-      ></span>
+      <div class="dlp-footer-badges">
+        <button
+          type="button"
+          class="dlp-footer-chunk-stat"
+          id="dlp-chunk-stats-btn"
+          data-i18n-aria-label="footerChunkStatAria"
+          aria-label="Toggle chunk stats between ratio and count"
+          style="display: none;"
+        >
+          <span class="dlp-chunk-stat-item is-ai" id="dlp-chunk-stat-ai">
+            <svg class="dlp-chunk-stat-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 1.2 9.55 5.45 13.8 7 9.55 8.55 8 12.8 6.45 8.55 2.2 7 6.45 5.45 8 1.2Zm4.4 9.1.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7.7-1.9Z"/>
+            </svg>
+            <span class="dlp-chunk-stat-val" id="dlp-chunk-stat-ai-val"></span>
+          </span>
+          <span class="dlp-chunk-stat-item is-local" id="dlp-chunk-stat-local">
+            <svg class="dlp-chunk-stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 3.5h3.75A2.25 2.25 0 0 1 8.5 5.75v7.25a1.5 1.5 0 0 0-1.5-1.5H2.5V3.5Z"/>
+              <path d="M13.5 3.5H9.75A2.25 2.25 0 0 0 7.5 5.75v7.25a1.5 1.5 0 0 1 1.5-1.5h4.5V3.5Z"/>
+            </svg>
+            <span class="dlp-chunk-stat-val" id="dlp-chunk-stat-local-val"></span>
+          </span>
+        </button>
+        <span
+          class="dlp-footer-hidden-badge"
+          id="dlp-hidden-badge"
+          data-i18n-title="footerHiddenTooltip"
+          title="Overlay hidden only · Transcript & seek remain active"
+          style="display: none;"
+        ></span>
+      </div>
     </footer>
   </div>
 

@@ -782,3 +782,88 @@ export function buildGoogleSearchUrl(term, mode = 'means') {
   }
   return `https://www.google.com/search?q=${encodeURIComponent(`${clean} means`)}&hl=en&gl=us&lr=lang_en`;
 }
+
+/**
+ * Compute AI vs local-fallback source breakdown across the current primary cues.
+ * Percentages reflect the AI / Local share of analyzed cues (summing to 100% when analyzedCount > 0).
+ */
+export function computeChunkSourceStats(cues, chunkCache) {
+  const list = Array.isArray(cues) ? cues : [];
+  const totalCues = list.length;
+  if (totalCues === 0 || !chunkCache || typeof chunkCache.get !== 'function') {
+    return {
+      aiCount: 0,
+      localCount: 0,
+      analyzedCount: 0,
+      totalCues,
+      aiPct: 0,
+      localPct: 0,
+    };
+  }
+
+  let aiCount = 0;
+  let localCount = 0;
+  for (let i = 0; i < totalCues; i++) {
+    const cue = list[i];
+    if (!cue || !cue.id) continue;
+    const entry = chunkCache.get(cue.id);
+    if (!entry) continue;
+    if (entry.source === 'fallback') {
+      localCount += 1;
+    } else {
+      aiCount += 1;
+    }
+  }
+
+  const analyzedCount = aiCount + localCount;
+  if (analyzedCount === 0) {
+    return {
+      aiCount: 0,
+      localCount: 0,
+      analyzedCount: 0,
+      totalCues,
+      aiPct: 0,
+      localPct: 0,
+    };
+  }
+
+  const aiPct = Math.round((aiCount / analyzedCount) * 100);
+  const localPct = 100 - aiPct;
+  return {
+    aiCount,
+    localCount,
+    analyzedCount,
+    totalCues,
+    aiPct,
+    localPct,
+  };
+}
+
+/**
+ * Build a compact cueId -> [{ surface, baseForm }] map for display-only underlines
+ * in the Side Panel subtitle list (omits cues with no chunks to keep IPC payloads tiny).
+ */
+export function buildChunkHighlightsPayload(cues, chunkCache) {
+  const out = {};
+  if (!Array.isArray(cues) || !chunkCache || typeof chunkCache.get !== 'function') {
+    return out;
+  }
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    if (!cue || !cue.id) continue;
+    const entry = chunkCache.get(cue.id);
+    if (!entry || !Array.isArray(entry.chunks) || entry.chunks.length === 0) continue;
+    const compact = [];
+    for (const c of entry.chunks) {
+      if (!c || !c.surface) continue;
+      compact.push({
+        surface: c.surface,
+        baseForm: c.baseForm || c.surface,
+      });
+    }
+    if (compact.length > 0) {
+      out[cue.id] = compact;
+    }
+  }
+  return out;
+}

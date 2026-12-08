@@ -3,6 +3,7 @@
 // per-cue manual sync alignment button, smart auto-scroll, and click-to-seek.
 
 import { cueIndexAt, formatTimestampPrecise } from '../core/subtitles.js';
+import { mapChunksToTokens, tokenizeSubtitleText } from '../core/chunk-engine.js';
 import { t } from '../core/i18n.js';
 import { computeBookmarkClipRange, cueBookmarkKey } from '../storage/bookmarks.js';
 
@@ -146,6 +147,111 @@ function createStarIconSvg(filled = false) {
 }
 
 /**
+ * Pure DOM (Trusted Types safe) renderer for primary cue text supporting
+ * display-only chunk underlines and case-insensitive search <mark> highlights together.
+ */
+function renderCuePrimaryText(el, text, chunks, queryLower, isCurrentRow) {
+  const src = String(text || '');
+  const hasChunks = Array.isArray(chunks) && chunks.length > 0;
+  const hasQuery = Boolean(queryLower);
+
+  el.textContent = '';
+  if (!hasChunks && !hasQuery) {
+    el.textContent = src;
+    return;
+  }
+
+  const len = src.length;
+  if (len === 0) return;
+
+  let chunkMask = null;
+  if (hasChunks) {
+    const tokens = tokenizeSubtitleText(src);
+    const { tokens: mapped } = mapChunksToTokens(tokens, chunks);
+    const spans = [];
+    let offset = 0;
+    let anyMarked = false;
+    for (let i = 0; i < mapped.length; i++) {
+      const tok = mapped[i];
+      const start = offset;
+      const end = offset + tok.text.length;
+      spans.push({ tok, start, end });
+      offset = end;
+    }
+    chunkMask = new Uint8Array(len);
+    for (let i = 0; i < spans.length; i++) {
+      const { tok, start, end } = spans[i];
+      if (tok.chunkIndex >= 0) {
+        chunkMask.fill(1, start, Math.min(len, end));
+        anyMarked = true;
+      } else if (tok.type === 'space' && i > 0 && i + 1 < spans.length) {
+        const prevIdx = spans[i - 1].tok.chunkIndex;
+        const nextIdx = spans[i + 1].tok.chunkIndex;
+        if (prevIdx >= 0 && prevIdx === nextIdx) {
+          chunkMask.fill(1, start, Math.min(len, end));
+        }
+      }
+    }
+    if (!anyMarked) chunkMask = null;
+  }
+
+  let searchMask = null;
+  if (hasQuery) {
+    const lower = src.toLowerCase();
+    const qLen = queryLower.length;
+    let pos = lower.indexOf(queryLower, 0);
+    if (pos !== -1) {
+      searchMask = new Uint8Array(len);
+      while (pos !== -1) {
+        searchMask.fill(1, pos, Math.min(len, pos + qLen));
+        pos = lower.indexOf(queryLower, pos + qLen);
+      }
+    }
+  }
+
+  if (!chunkMask && !searchMask) {
+    el.textContent = src;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  let runStart = 0;
+  let prevChunk = chunkMask ? chunkMask[0] : 0;
+  let prevSearch = searchMask ? searchMask[0] : 0;
+
+  const flushRun = (start, end, isChunk, isSearch) => {
+    const slice = src.slice(start, end);
+    if (!isChunk && !isSearch) {
+      frag.appendChild(document.createTextNode(slice));
+    } else if (isSearch) {
+      const mark = document.createElement('mark');
+      mark.className = isCurrentRow ? 'dlp-search-mark is-current' : 'dlp-search-mark';
+      if (isChunk) mark.classList.add('dlp-cue-chunk');
+      mark.textContent = slice;
+      frag.appendChild(mark);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'dlp-cue-chunk';
+      span.textContent = slice;
+      frag.appendChild(span);
+    }
+  };
+
+  for (let i = 1; i < len; i++) {
+    const curChunk = chunkMask ? chunkMask[i] : 0;
+    const curSearch = searchMask ? searchMask[i] : 0;
+    if (curChunk !== prevChunk || curSearch !== prevSearch) {
+      flushRun(runStart, i, prevChunk === 1, prevSearch === 1);
+      runStart = i;
+      prevChunk = curChunk;
+      prevSearch = curSearch;
+    }
+  }
+  flushRun(runStart, len, prevChunk === 1, prevSearch === 1);
+  el.appendChild(frag);
+}
+
+/**
  * Pure DOM (Trusted Types safe) case-insensitive text highlighter using <mark> nodes.
  */
 function renderHighlightedText(el, text, queryLower, isCurrentRow) {
@@ -208,10 +314,15 @@ export class SubtitlesTab {
     this._secondaryCues = [];
     this._showSecondary = true;
     this._rowEls = [];
-    this._rowTexts = []; // { primaryEl, primaryText, secEl, secText, bookmarkKey, starBtn }
+    this._rowTexts = []; // { cueId, primaryEl, primaryText, secEl, secText, bookmarkKey, starBtn, renderedChunkKey }
     this._activeIndex = -1;
     this._lastCurrentTime = 0;
     this._manualScrollUntil = 0;
+
+    // Display-only chunk underline state
+    this._chunkEnabled = false;
+    this._chunkHighlights = {};
+    this._chunkRevision = -1;
 
     // Bookmarks & filter state
     this._starredKeys = new Set();
@@ -490,13 +601,44 @@ export class SubtitlesTab {
     this._setCurrentMatchPos(nextPos, true);
   }
 
+  _getActiveChunksForCue(cueId) {
+    if (!this._chunkEnabled || !cueId || !this._chunkHighlights) return null;
+    const list = this._chunkHighlights[cueId];
+    return Array.isArray(list) && list.length > 0 ? list : null;
+  }
+
+  _serializeChunksKey(chunks) {
+    if (!Array.isArray(chunks) || chunks.length === 0) return '';
+    return chunks.map((c) => c?.surface || '').join('\x1f');
+  }
+
+  _applyChunkUnderlines() {
+    const qLower = this._findOpen && this._searchQuery ? this._searchQuery.toLowerCase() : '';
+    const matchSet = qLower ? new Set(this._matchIndices) : null;
+    const currentRowIdx =
+      qLower && this._currentMatchPos >= 0 ? this._matchIndices[this._currentMatchPos] : -1;
+
+    for (let i = 0; i < this._rowTexts.length; i++) {
+      const meta = this._rowTexts[i];
+      if (!meta) continue;
+      const chunks = this._getActiveChunksForCue(meta.cueId);
+      const nextKey = this._serializeChunksKey(chunks);
+      if (nextKey === meta.renderedChunkKey) continue;
+      meta.renderedChunkKey = nextKey;
+      const rowQuery = matchSet && matchSet.has(i) ? qLower : '';
+      renderCuePrimaryText(meta.primaryEl, meta.primaryText, chunks, rowQuery, i === currentRowIdx);
+    }
+  }
+
   _clearSearchHighlights() {
     for (let i = 0; i < this._rowEls.length; i++) {
       const row = this._rowEls[i];
       const meta = this._rowTexts[i];
       row.classList.remove('is-search-match', 'is-search-current');
       if (meta) {
-        meta.primaryEl.textContent = meta.primaryText;
+        const chunks = this._getActiveChunksForCue(meta.cueId);
+        meta.renderedChunkKey = this._serializeChunksKey(chunks);
+        renderCuePrimaryText(meta.primaryEl, meta.primaryText, chunks, '', false);
         if (meta.secEl) meta.secEl.textContent = meta.secText;
       }
     }
@@ -557,7 +699,8 @@ export class SubtitlesTab {
       this._rowEls[prevRowIdx].classList.remove('is-search-current');
       const prevMeta = this._rowTexts[prevRowIdx];
       if (prevMeta) {
-        renderHighlightedText(prevMeta.primaryEl, prevMeta.primaryText, qLower, false);
+        const prevChunks = this._getActiveChunksForCue(prevMeta.cueId);
+        renderCuePrimaryText(prevMeta.primaryEl, prevMeta.primaryText, prevChunks, qLower, false);
         if (prevMeta.secEl) renderHighlightedText(prevMeta.secEl, prevMeta.secText, qLower, false);
       }
     }
@@ -566,7 +709,8 @@ export class SubtitlesTab {
       this._rowEls[nextRowIdx].classList.add('is-search-current');
       const nextMeta = this._rowTexts[nextRowIdx];
       if (nextMeta) {
-        renderHighlightedText(nextMeta.primaryEl, nextMeta.primaryText, qLower, true);
+        const nextChunks = this._getActiveChunksForCue(nextMeta.cueId);
+        renderCuePrimaryText(nextMeta.primaryEl, nextMeta.primaryText, nextChunks, qLower, true);
         if (nextMeta.secEl) renderHighlightedText(nextMeta.secEl, nextMeta.secText, qLower, true);
       }
     }
@@ -592,13 +736,15 @@ export class SubtitlesTab {
       row.classList.toggle('is-search-current', isCurrent);
 
       if (meta) {
+        const chunks = this._getActiveChunksForCue(meta.cueId);
+        meta.renderedChunkKey = this._serializeChunksKey(chunks);
         if (isMatch) {
-          renderHighlightedText(meta.primaryEl, meta.primaryText, qLower, isCurrent);
+          renderCuePrimaryText(meta.primaryEl, meta.primaryText, chunks, qLower, isCurrent);
           if (meta.secEl) {
             renderHighlightedText(meta.secEl, meta.secText, qLower, isCurrent);
           }
         } else {
-          meta.primaryEl.textContent = meta.primaryText;
+          renderCuePrimaryText(meta.primaryEl, meta.primaryText, chunks, '', false);
           if (meta.secEl) meta.secEl.textContent = meta.secText;
         }
       }
@@ -635,6 +781,8 @@ export class SubtitlesTab {
     currentTime = null,
     bookmarkFilterActive = null,
     chunkProgress = null,
+    chunkHighlights = null,
+    chunkRevision = null,
   }) {
     const primary = adapterState.primary;
     const secondary = adapterState.secondary;
@@ -642,6 +790,18 @@ export class SubtitlesTab {
     const aiSyncEnabled = Boolean(settings?.aiSync?.enabled);
     const aiSyncState = adapterState.aiSync || {};
     this._showSecondary = Boolean(settings.showSecondaryInList);
+
+    const nextChunkEnabled = Boolean(settings?.chunkEnabled);
+    const chunkHighlightsChanged =
+      nextChunkEnabled !== this._chunkEnabled ||
+      (typeof chunkRevision === 'number' && chunkRevision !== this._chunkRevision);
+    this._chunkEnabled = nextChunkEnabled;
+    if (chunkHighlights && typeof chunkHighlights === 'object') {
+      this._chunkHighlights = chunkHighlights;
+    }
+    if (typeof chunkRevision === 'number') {
+      this._chunkRevision = chunkRevision;
+    }
 
     if (typeof currentTime === 'number' && Number.isFinite(currentTime)) {
       this._lastCurrentTime = currentTime;
@@ -747,6 +907,9 @@ export class SubtitlesTab {
       this._secondaryCues = sCues;
       this._renderCueList(primary);
     } else {
+      if (chunkHighlightsChanged) {
+        this._applyChunkUnderlines();
+      }
       this._applyStarStatesAndFilter();
       if ((this._filterStarredOnly || filterChangedExternally) && this._findOpen && this._searchQuery) {
         this._applySearchMatches({ scrollToCurrent: false });
@@ -874,7 +1037,9 @@ export class SubtitlesTab {
 
       const primaryEl = document.createElement('span');
       primaryEl.className = 'dlp-cue-primary';
-      primaryEl.textContent = cue.text;
+      const chunks = this._getActiveChunksForCue(cue.id);
+      const renderedChunkKey = this._serializeChunksKey(chunks);
+      renderCuePrimaryText(primaryEl, cue.text, chunks, '', false);
       textsEl.appendChild(primaryEl);
 
       let secEl = null;
@@ -938,7 +1103,16 @@ export class SubtitlesTab {
       actionsEl.append(syncBtn, starBtn);
       row.append(mainBtn, actionsEl);
       this._rowEls.push(row);
-      this._rowTexts.push({ primaryEl, primaryText: cue.text, secEl, secText, bookmarkKey, starBtn });
+      this._rowTexts.push({
+        cueId: cue.id,
+        primaryEl,
+        primaryText: cue.text,
+        secEl,
+        secText,
+        bookmarkKey,
+        starBtn,
+        renderedChunkKey,
+      });
       frag.appendChild(row);
     }
 

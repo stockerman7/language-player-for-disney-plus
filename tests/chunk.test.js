@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   buildChunkAnalysisPrompt,
+  buildChunkHighlightsPayload,
   buildGoogleSearchUrl,
   buildWordLookupPrompt,
+  computeChunkSourceStats,
   isEnglishSubtitleTrack,
   isNonDialogueCue,
   mapChunksToTokens,
@@ -23,7 +25,12 @@ import {
 } from '../src/core/chunk-fallback-dict.js';
 import {
   CHUNK_CACHE_SCHEMA_VERSION,
+  CHUNK_CACHE_STORAGE_KEY,
   buildChunkCacheKey,
+  clearEpisodeChunkCache,
+  encodeCompactEpisodeEntry,
+  loadEpisodeChunkCache,
+  saveEpisodeChunkCache,
   trimChunkCacheStore,
 } from '../src/storage/chunk-cache.js';
 import {
@@ -257,22 +264,106 @@ test('local fallback dictionary matches inflected phrasal verbs and idioms witho
   assert.equal(fbMap.c1.chunks[0].baseForm, 'have a bad habit of');
 });
 
-test('chunk cache key and LRU trimmer enforce schema version and episode cap', () => {
-  const key = buildChunkCacheKey('/ko-kr/play/abc-123-def', 'en|English|', 'gemini-3.5-flash-lite');
-  assert.equal(key, `v${CHUNK_CACHE_SCHEMA_VERSION}|abc-123-def|en|English||gemini-3.5-flash-lite`);
+test('chunk cache uses compact format, model-agnostic key, 7.5MB byte-budget LRU, and single-episode clear', async () => {
+  const key = buildChunkCacheKey('/ko-kr/play/abc-123-def', 'en|English|');
+  assert.equal(key, `v${CHUNK_CACHE_SCHEMA_VERSION}|abc-123-def|en|English|`);
+  // Passing a 3rd model arg produces the exact same model-agnostic key
+  assert.equal(buildChunkCacheKey('/ko-kr/play/abc-123-def', 'en|English|', 'gemini-3.6-flash'), key);
 
-  const k2 = `v${CHUNK_CACHE_SCHEMA_VERSION}|ep2|en|gemini-3.5-flash-lite`;
-  const k3 = `v${CHUNK_CACHE_SCHEMA_VERSION}|ep3|en|gemini-3.5-flash-lite`;
-  const trimmed = trimChunkCacheStore(
+  const k2 = `v${CHUNK_CACHE_SCHEMA_VERSION}|ep2|en`;
+  const k3 = `v${CHUNK_CACHE_SCHEMA_VERSION}|ep3|en`;
+  const trimmedByCount = trimChunkCacheStore(
     {
-      [key]: { updatedAt: 300, cues: { c1: { chunks: [] } } },
-      [k2]: { updatedAt: 100, cues: {} },
-      [k3]: { updatedAt: 200, cues: {} },
+      [key]: { updatedAt: 300, c: { c1: [['put down', '', 'stop']] } },
+      [k2]: { updatedAt: 100, e: ['x1'] },
+      [k3]: { updatedAt: 200, e: ['y1'] },
       'v1|legacy|en|gemini': { updatedAt: 999, cues: {} },
     },
     2
   );
-  assert.deepEqual(Object.keys(trimmed), [key, k3]);
+  assert.deepEqual(Object.keys(trimmedByCount), [key, k3]);
+
+  // Byte-budget LRU keeps newest entry and drops older entries exceeding maxBytes
+  const bigCues = {};
+  for (let i = 0; i < 40; i++) {
+    bigCues[`c${i}`] = { chunks: [{ surface: `phrase ${i}`, baseForm: `base ${i}`, meaningEn: 'a reasonably long english definition text' }] };
+  }
+  const compactEp = encodeCompactEpisodeEntry(bigCues, 500);
+  const compactEpOld = encodeCompactEpisodeEntry(bigCues, 100);
+  const singleBytes = JSON.stringify(compactEp).length;
+  const trimmedByBytes = trimChunkCacheStore(
+    {
+      [key]: compactEp,
+      [k2]: compactEpOld,
+    },
+    { maxEntries: 200, maxBytes: singleBytes + 120 }
+  );
+  assert.deepEqual(Object.keys(trimmedByBytes), [key]);
+
+  // Verify legacy URL-hashed & model-scoped entries load seamlessly, save in compact format, preserve user source,
+  // and clearEpisodeChunkCache removes ONLY the targeted episode
+  const canonicalEnKey = buildChunkCacheKey('/ko-kr/play/abc-123-def', 'en');
+  const legacyUrlHashKey = `v${CHUNK_CACHE_SCHEMA_VERSION}|abc-123-def|9f8e7d6c|gemini-3.5-flash-lite`;
+  const otherEpKey = buildChunkCacheKey('/ko-kr/play/other-ep-999', 'en');
+  const store = {
+    [CHUNK_CACHE_STORAGE_KEY]: {
+      [legacyUrlHashKey]: {
+        updatedAt: 100,
+        cues: {
+          c1: { chunks: [{ surface: 'show business', baseForm: 'show business', meaningEn: 'entertainment industry' }] },
+        },
+      },
+      [otherEpKey]: {
+        updatedAt: 50,
+        e: ['z1'],
+      },
+    },
+  };
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(k) {
+          return { [k]: store[k] };
+        },
+        async set(patch) {
+          Object.assign(store, patch);
+        },
+      },
+    },
+  };
+  try {
+    const loaded = await loadEpisodeChunkCache('/ko-kr/play/abc-123-def', 'en');
+    assert.equal(loaded.size, 1);
+    assert.equal(loaded.get('c1').chunks[0].surface, 'show business');
+
+    loaded.set('c2', {
+      source: 'ai',
+      chunks: [{ surface: 'nerves of my own', baseForm: "nerves of one's own", meaningEn: 'anxiety', source: 'user' }],
+    });
+    loaded.set('c3', { source: 'ai', chunks: [] });
+    await saveEpisodeChunkCache('/ko-kr/play/abc-123-def', 'en', loaded);
+
+    const savedStore = store[CHUNK_CACHE_STORAGE_KEY];
+    assert.equal(Object.hasOwn(savedStore, legacyUrlHashKey), false, 'Legacy URL-hashed key should be consolidated');
+    assert.ok(savedStore[canonicalEnKey]?.c?.c1, 'Chunked cues stored in compact .c map');
+    assert.deepEqual(savedStore[canonicalEnKey]?.e, ['c3'], 'Empty analyzed cues stored in compact .e array');
+
+    // Round-trip decode restores user source and identical baseForm
+    const reloaded = await loadEpisodeChunkCache('/ko-kr/play/abc-123-def', 'en');
+    assert.equal(reloaded.size, 3);
+    assert.equal(reloaded.get('c1').chunks[0].baseForm, 'show business');
+    assert.equal(reloaded.get('c2').chunks[0].source, 'user');
+    assert.deepEqual(reloaded.get('c3').chunks, []);
+
+    // Clear ONLY abc-123-def; other-ep-999 stays intact
+    await clearEpisodeChunkCache('/ko-kr/play/abc-123-def', 'en');
+    assert.equal(Object.hasOwn(store[CHUNK_CACHE_STORAGE_KEY], canonicalEnKey), false);
+    assert.equal(Object.hasOwn(store[CHUNK_CACHE_STORAGE_KEY], otherEpKey), true);
+  } finally {
+    if (prevChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = prevChrome;
+  }
 });
 
 test('buildGoogleSearchUrl produces forced-English means and image URLs', () => {
@@ -295,6 +386,7 @@ test('settings sanitizer keeps aiSync and chunkApi strictly independent', () => 
       apiKey: 'CHUNK_KEY',
       model: 'gemini-3.6-flash',
       autoPreprocess: false,
+      promptOnCachedEpisode: false,
       searchTabMode: 'new',
     },
   });
@@ -304,6 +396,7 @@ test('settings sanitizer keeps aiSync and chunkApi strictly independent', () => 
   assert.equal(clean.chunkApi.apiKey, 'CHUNK_KEY');
   assert.equal(clean.chunkApi.model, 'gemini-3.6-flash');
   assert.equal(clean.chunkApi.autoPreprocess, false);
+  assert.equal(clean.chunkApi.promptOnCachedEpisode, false);
   assert.equal(clean.chunkApi.searchTabMode, 'new');
 
   // Deprecated gemini-2.5-flash-lite and unknown models fall back cleanly to default model
@@ -311,6 +404,7 @@ test('settings sanitizer keeps aiSync and chunkApi strictly independent', () => 
     chunkApi: { model: 'gemini-2.5-flash-lite', searchTabMode: 'invalid' },
   });
   assert.equal(fallback.chunkApi.model, DEFAULT_CHUNK_API.model);
+  assert.equal(fallback.chunkApi.promptOnCachedEpisode, true);
   assert.equal(fallback.chunkApi.searchTabMode, 'reuse');
   assert.equal(CHUNK_MODELS[0].id, 'gemini-3.5-flash-lite');
   assert.equal(CHUNK_MODELS.some((m) => m.id === 'gemini-2.5-flash-lite'), false);
@@ -600,4 +694,210 @@ test('removeChunkFromCueChunks removes only the targeted chunk cleanly for Shift
   const r3 = removeChunkFromCueChunks(r1.chunks, { surface: 'spare me' });
   assert.equal(r3.removed, true);
   assert.equal(r3.chunks.length, 0);
+});
+
+test('computeChunkSourceStats & buildChunkHighlightsPayload compute AI/Local ratio and compact highlight map', () => {
+  const cues = [
+    { id: 'c1', text: 'I put my foot down.' },
+    { id: 'c2', text: 'Yeah.' },
+    { id: 'c3', text: 'We ran out of time.' },
+    { id: 'c4', text: 'Not analyzed yet.' },
+  ];
+  const cache = new Map([
+    [
+      'c1',
+      {
+        source: 'ai',
+        chunks: [
+          {
+            surface: 'put my foot down',
+            baseForm: "put one's foot down",
+            meaningEn: 'firmly stop something',
+            subChunks: ['put down'],
+          },
+        ],
+      },
+    ],
+    ['c2', { source: 'ai', chunks: [] }],
+    [
+      'c3',
+      {
+        source: 'fallback',
+        chunks: [{ surface: 'ran out of', baseForm: 'run out of', meaningEn: 'have none left' }],
+      },
+    ],
+  ]);
+
+  const stats = computeChunkSourceStats(cues, cache);
+  assert.deepEqual(stats, {
+    aiCount: 2,
+    localCount: 1,
+    analyzedCount: 3,
+    totalCues: 4,
+    aiPct: 67,
+    localPct: 33,
+  });
+
+  const highlights = buildChunkHighlightsPayload(cues, cache);
+  assert.deepEqual(highlights, {
+    c1: [{ surface: 'put my foot down', baseForm: "put one's foot down" }],
+    c3: [{ surface: 'ran out of', baseForm: 'run out of' }],
+  });
+
+  // Empty cache returns 0/0 cleanly
+  const emptyStats = computeChunkSourceStats(cues, new Map());
+  assert.equal(emptyStats.analyzedCount, 0);
+  assert.equal(emptyStats.aiPct, 0);
+  assert.equal(emptyStats.localPct, 0);
+});
+
+test('SubtitlesTab renders display-only chunk underlines incrementally and clears them when Chunk Mode turns OFF', async () => {
+  const makeEl = (tag) => {
+    const classes = new Set();
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      _className: '',
+      get className() {
+        return [...classes].join(' ');
+      },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      children: [],
+      style: {},
+      dataset: {},
+      scrollTop: 0,
+      _text: '',
+      get textContent() {
+        if (this.children.length > 0) {
+          return this.children.map((c) => c.textContent).join('');
+        }
+        return this._text;
+      },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        this.children = [];
+      },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+        contains: (c) => classes.has(c),
+      },
+      setAttribute() {},
+      appendChild(child) {
+        if (child && child._isFrag) {
+          this.children.push(...child.children);
+        } else if (child) {
+          this.children.push(child);
+        }
+        return child;
+      },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
+      addEventListener() {},
+    };
+    return el;
+  };
+
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => makeEl(tag),
+    createElementNS: (_ns, tag) => makeEl(tag),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+    createDocumentFragment: () => ({
+      _isFrag: true,
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+        return c;
+      },
+    }),
+  };
+
+  try {
+    const { SubtitlesTab } = await import('../src/ui/tab-subtitles.js');
+    const tab = new SubtitlesTab({
+      onSeekCue() {},
+      onPlayBookmarkClip() {},
+      onSyncCue() {},
+      onResetSync() {},
+      onRunAiSync() {},
+      onToggleSecondaryInList() {},
+      onToggleStar() {},
+      onClearAllStars() {},
+      onToggleBookmarkFilter() {},
+    });
+
+    const adapterState = {
+      generation: 1,
+      manualSyncOffset: 0,
+      aiSync: { enabled: false, active: false, status: 'idle' },
+      primary: {
+        track: { id: 'en', label: 'English', language: 'en' },
+        status: 'ready',
+        alignmentSource: 'native',
+        cues: [
+          { id: 'c1', start: 1, end: 3, text: 'I will put my foot down.' },
+          { id: 'c2', start: 4, end: 6, text: 'Just wait a second.' },
+        ],
+      },
+      secondary: { track: null, cues: [] },
+    };
+
+    // 1) Initial render with Chunk Mode ON and 1 chunked cue
+    tab.sync({
+      adapterState,
+      settings: { chunkEnabled: true, showSecondaryInList: false, aiSync: { enabled: false } },
+      chunkHighlights: {
+        c1: [{ surface: 'put my foot down', baseForm: "put one's foot down" }],
+      },
+      chunkRevision: 1,
+    });
+
+    const row1Primary = tab._rowTexts[0].primaryEl;
+    assert.equal(row1Primary.textContent, 'I will put my foot down.');
+    const chunkSpans1 = row1Primary.children.filter((n) => n.tagName === 'SPAN' && n.classList.contains('dlp-cue-chunk'));
+    assert.equal(chunkSpans1.length, 1);
+    assert.equal(chunkSpans1[0].textContent, 'put my foot down');
+
+    // 2) Incremental update via chunkRevision adds chunk on cue 2 without rebuilding row elements
+    const origRow1El = tab._rowEls[0];
+    tab.sync({
+      adapterState,
+      settings: { chunkEnabled: true, showSecondaryInList: false, aiSync: { enabled: false } },
+      chunkHighlights: {
+        c1: [{ surface: 'put my foot down', baseForm: "put one's foot down" }],
+        c2: [{ surface: 'wait a second', baseForm: 'wait a second' }],
+      },
+      chunkRevision: 2,
+    });
+    assert.equal(tab._rowEls[0], origRow1El, 'Incremental chunk update must not rebuild cue rows');
+    const chunkSpans2 = tab._rowTexts[1].primaryEl.children.filter(
+      (n) => n.tagName === 'SPAN' && n.classList.contains('dlp-cue-chunk')
+    );
+    assert.equal(chunkSpans2.length, 1);
+    assert.equal(chunkSpans2[0].textContent, 'wait a second');
+
+    // 3) Turning Chunk Mode OFF strips underlines cleanly
+    tab.sync({
+      adapterState,
+      settings: { chunkEnabled: false, showSecondaryInList: false, aiSync: { enabled: false } },
+      chunkHighlights: {
+        c1: [{ surface: 'put my foot down', baseForm: "put one's foot down" }],
+      },
+      chunkRevision: 2,
+    });
+    assert.equal(tab._rowTexts[0].primaryEl.children.length, 0);
+    assert.equal(tab._rowTexts[0].primaryEl.textContent, 'I will put my foot down.');
+  } finally {
+    globalThis.document = prevDocument;
+  }
 });

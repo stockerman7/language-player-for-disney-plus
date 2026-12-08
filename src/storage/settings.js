@@ -142,6 +142,7 @@ export const DEFAULT_CHUNK_API = {
   model: 'gemini-3.5-flash-lite',
   apiKey: '',
   autoPreprocess: true,
+  promptOnCachedEpisode: true,
   searchTabMode: 'reuse', // 'reuse' | 'new'
 };
 
@@ -309,6 +310,10 @@ function sanitizeChunkApi(raw) {
       typeof src.autoPreprocess === 'boolean'
         ? src.autoPreprocess
         : DEFAULT_CHUNK_API.autoPreprocess,
+    promptOnCachedEpisode:
+      typeof src.promptOnCachedEpisode === 'boolean'
+        ? src.promptOnCachedEpisode
+        : DEFAULT_CHUNK_API.promptOnCachedEpisode,
     searchTabMode: src.searchTabMode === 'new' ? 'new' : 'reuse',
   };
 }

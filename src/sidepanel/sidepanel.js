@@ -71,6 +71,10 @@ class SidePanelController {
     this.dragSlot = null;
     this.bookmarkFilterActive = false;
     this.chunkProgress = { status: 'idle', done: 0, total: 0 };
+    this.chunkStats = null;
+    this.chunkHighlights = {};
+    this.chunkRevision = 0;
+    this._chunkStatsMode = this._loadChunkStatsMode(); // 'ratio' | 'count'
     this.adapterState = EMPTY_ADAPTER_STATE;
     this.primaryIndex = -1;
     this.activeTabName = 'subtitles';
@@ -99,10 +103,23 @@ class SidePanelController {
     this._aiLabel = document.getElementById('dlp-ai-label');
     this._connDot = document.getElementById('dlp-conn-dot');
     this._connText = document.getElementById('dlp-conn-text');
+    this._chunkStatsBtn = document.getElementById('dlp-chunk-stats-btn');
+    this._chunkStatAiEl = document.getElementById('dlp-chunk-stat-ai');
+    this._chunkStatAiVal = document.getElementById('dlp-chunk-stat-ai-val');
+    this._chunkStatLocalEl = document.getElementById('dlp-chunk-stat-local');
+    this._chunkStatLocalVal = document.getElementById('dlp-chunk-stat-local-val');
     this._hiddenBadge = document.getElementById('dlp-hidden-badge');
     this._tabButtons = Array.from(document.querySelectorAll('.dlp-tab-btn'));
 
     applyDocumentI18n(document);
+
+    if (this._chunkStatsBtn) {
+      this._chunkStatsBtn.addEventListener('click', () => {
+        this._chunkStatsMode = this._chunkStatsMode === 'ratio' ? 'count' : 'ratio';
+        this._saveChunkStatsMode(this._chunkStatsMode);
+        this._renderAll();
+      });
+    }
 
     this._hotkeysProxy = {
       setRecording: (recording) => {
@@ -156,6 +173,12 @@ class SidePanelController {
       },
       onSaveChunkApiConfig: async (patch) => {
         await this.settings.updateChunkApi(patch);
+      },
+      onContinueChunkAnalysis: async () => {
+        return await this._sendToActiveTab({ type: 'DLP_CONTINUE_CHUNK_ANALYSIS' });
+      },
+      onReanalyzeEpisode: async () => {
+        return await this._sendToActiveTab({ type: 'DLP_REANALYZE_CURRENT_EPISODE' });
       },
       onClearChunkCache: async () => {
         await clearAllChunkCache();
@@ -308,6 +331,15 @@ class SidePanelController {
         }
         if (message.chunkProgress && typeof message.chunkProgress === 'object') {
           this.chunkProgress = message.chunkProgress;
+        }
+        if (message.chunkStats && typeof message.chunkStats === 'object') {
+          this.chunkStats = message.chunkStats;
+        }
+        if (message.chunkHighlights && typeof message.chunkHighlights === 'object') {
+          this.chunkHighlights = message.chunkHighlights;
+        }
+        if (typeof message.chunkRevision === 'number') {
+          this.chunkRevision = message.chunkRevision;
         }
         if (typeof message.pathname === 'string' && message.pathname) {
           this.currentPathname = message.pathname;
@@ -596,6 +628,10 @@ class SidePanelController {
     this.dragSlot = null;
     this.bookmarkFilterActive = false;
     this.chunkProgress = { status: 'idle', done: 0, total: 0 };
+    this.chunkStats = null;
+    this.chunkHighlights = {};
+    this.chunkRevision = 0;
+    this._chunkStatsMode = this._loadChunkStatsMode(); // 'ratio' | 'count'
     this.adapterState = EMPTY_ADAPTER_STATE;
     this.primaryIndex = -1;
     this._renderAll();
@@ -638,6 +674,15 @@ class SidePanelController {
     }
     if (res.chunkProgress && typeof res.chunkProgress === 'object') {
       this.chunkProgress = res.chunkProgress;
+    }
+    if (res.chunkStats && typeof res.chunkStats === 'object') {
+      this.chunkStats = res.chunkStats;
+    }
+    if (res.chunkHighlights && typeof res.chunkHighlights === 'object') {
+      this.chunkHighlights = res.chunkHighlights;
+    }
+    if (typeof res.chunkRevision === 'number') {
+      this.chunkRevision = res.chunkRevision;
     }
     if (typeof res.pathname === 'string' && res.pathname) {
       this.currentPathname = res.pathname;
@@ -1024,6 +1069,23 @@ class SidePanelController {
     });
   }
 
+  _loadChunkStatsMode() {
+    try {
+      const saved = window.localStorage?.getItem('dlp_footer_chunk_mode');
+      return saved === 'count' ? 'count' : 'ratio';
+    } catch {
+      return 'ratio';
+    }
+  }
+
+  _saveChunkStatsMode(mode) {
+    try {
+      window.localStorage?.setItem('dlp_footer_chunk_mode', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   _renderAll() {
     this._ensureEpisodeBookmarksLoaded();
 
@@ -1059,7 +1121,48 @@ class SidePanelController {
       this._connText.textContent = t('connPausedExt', undefined, 'Disney+ connected · Paused (OFF)');
     } else {
       this._connDot.className = 'dlp-status-dot is-ok';
-      this._connText.textContent = t('connLive', undefined, 'Disney+ playing · Connected');
+      this._connText.textContent = t('connLive', undefined, 'Playing · Connected');
+    }
+    this._connText.title = this._connText.textContent;
+
+    if (this._chunkStatsBtn && this._chunkStatAiVal && this._chunkStatLocalVal) {
+      const stats = this.chunkStats;
+      if (
+        enabled &&
+        chunkEnabled &&
+        this.playbackActive &&
+        stats &&
+        Number(stats.analyzedCount) > 0
+      ) {
+        const aiCount = Number(stats.aiCount) || 0;
+        const localCount = Number(stats.localCount) || 0;
+        const aiPct = Number(stats.aiPct) || 0;
+        const localPct = Number(stats.localPct) || 0;
+        const isCountMode = this._chunkStatsMode === 'count';
+
+        this._chunkStatAiVal.textContent = isCountMode ? String(aiCount) : `${aiPct}%`;
+        this._chunkStatLocalVal.textContent = isCountMode ? String(localCount) : `${localPct}%`;
+        this._chunkStatAiEl?.classList.toggle('is-zero', aiCount === 0);
+        this._chunkStatLocalEl?.classList.toggle('is-zero', localCount === 0);
+        this._chunkStatsBtn.title = t(
+          'footerChunkStatTitle',
+          [
+            aiCount,
+            aiPct,
+            localCount,
+            localPct,
+            Number(stats.analyzedCount) || 0,
+            Number(stats.totalCues) || 0,
+          ],
+          'Chunk stats · AI $1 ($2%) · Local dict $3 ($4%) · $5/$6 cues (Click: % ↔ count)'
+        );
+        this._chunkStatsBtn.style.display = 'inline-flex';
+      } else {
+        this._chunkStatAiVal.textContent = '';
+        this._chunkStatLocalVal.textContent = '';
+        this._chunkStatsBtn.title = '';
+        this._chunkStatsBtn.style.display = 'none';
+      }
     }
 
     if (this._hiddenBadge) {
@@ -1088,6 +1191,8 @@ class SidePanelController {
       currentTime: this._lastCurrentTime,
       bookmarkFilterActive: this.bookmarkFilterActive,
       chunkProgress: this.chunkProgress,
+      chunkHighlights: this.chunkHighlights,
+      chunkRevision: this.chunkRevision,
     });
     this.subtitlesTab.setActiveIndex(
       this.primaryIndex,

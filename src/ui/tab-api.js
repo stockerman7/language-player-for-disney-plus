@@ -87,12 +87,16 @@ export class ApiTab {
   constructor({
     onSaveApiConfig,
     onSaveChunkApiConfig,
+    onContinueChunkAnalysis,
+    onReanalyzeEpisode,
     onClearChunkCache,
     onTestConnection,
     onRunAiSync,
   }) {
     this._onSaveApiConfig = onSaveApiConfig;
     this._onSaveChunkApiConfig = onSaveChunkApiConfig;
+    this._onContinueChunkAnalysis = onContinueChunkAnalysis;
+    this._onReanalyzeEpisode = onReanalyzeEpisode;
     this._onClearChunkCache = onClearChunkCache;
     this._onTestConnection = onTestConnection;
     this._onRunAiSync = onRunAiSync;
@@ -478,8 +482,32 @@ export class ApiTab {
 
     const autoTitle = document.createElement('span');
     autoTitle.className = 'dlp-checkbox-title';
-    autoTitle.textContent = t('apiChunkAutoLabel', undefined, 'Auto pre-analyze upcoming chunks (2–3 min window)');
+    autoTitle.textContent = t('apiChunkAutoLabel', undefined, 'Auto-analyze new chunks (off: cached chunks only)');
     autoWrap.append(this._chunkAutoCheckbox, autoTitle);
+
+    // Rewatch prompt checkbox
+    const promptWrap = document.createElement('label');
+    promptWrap.className = 'dlp-checkbox-row';
+    this._chunkPromptCheckbox = document.createElement('input');
+    this._chunkPromptCheckbox.type = 'checkbox';
+    this._chunkPromptCheckbox.className = 'dlp-checkbox';
+    this._chunkPromptCheckbox.checked = true;
+    this._chunkPromptCheckbox.addEventListener('change', () => {
+      if (this._onSaveChunkApiConfig) {
+        this._onSaveChunkApiConfig({
+          promptOnCachedEpisode: Boolean(this._chunkPromptCheckbox.checked),
+        });
+      }
+    });
+
+    const promptTitle = document.createElement('span');
+    promptTitle.className = 'dlp-checkbox-title';
+    promptTitle.textContent = t(
+      'apiChunkPromptLabel',
+      undefined,
+      'Ask before reusing cached chunks on rewatch'
+    );
+    promptWrap.append(this._chunkPromptCheckbox, promptTitle);
 
     // Search tab mode segmented toggle
     const tabField = document.createElement('div');
@@ -516,13 +544,30 @@ export class ApiTab {
     seg.append(this._tabReuseBtn, this._tabNewBtn);
     tabField.append(tabLabelRow, seg);
 
+    this._continueChunkBtn = document.createElement('button');
+    this._continueChunkBtn.type = 'button';
+    this._continueChunkBtn.className = 'dlp-btn dlp-btn-primary';
+    this._continueChunkBtn.textContent = t('apiContinueChunkBtn', undefined, 'Continue Chunk Analysis');
+    this._continueChunkBtn.addEventListener('click', () => this._handleContinueChunkAnalysis());
+
+    const cacheBtnRow = document.createElement('div');
+    cacheBtnRow.className = 'dlp-hotkey-actions';
+
+    this._reanalyzeEpBtn = document.createElement('button');
+    this._reanalyzeEpBtn.type = 'button';
+    this._reanalyzeEpBtn.className = 'dlp-btn';
+    this._reanalyzeEpBtn.textContent = t('apiReanalyzeEpBtn', undefined, 'Re-analyze Chunks');
+    this._reanalyzeEpBtn.addEventListener('click', () => this._handleReanalyzeEpisode());
+
     this._clearChunkCacheBtn = document.createElement('button');
     this._clearChunkCacheBtn.type = 'button';
     this._clearChunkCacheBtn.className = 'dlp-btn';
-    this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset Chunk Cache');
+    this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset All Cache');
     this._clearChunkCacheBtn.addEventListener('click', () => this._handleClearChunkCache());
 
-    optCard.append(optHeader, autoWrap, tabField, this._clearChunkCacheBtn);
+    cacheBtnRow.append(this._reanalyzeEpBtn, this._clearChunkCacheBtn);
+
+    optCard.append(optHeader, autoWrap, promptWrap, this._continueChunkBtn, cacheBtnRow, tabField);
 
     // Tip box
     const tip = document.createElement('div');
@@ -711,6 +756,94 @@ export class ApiTab {
     }
   }
 
+  async _handleContinueChunkAnalysis() {
+    if (!this._onContinueChunkAnalysis) return;
+    this._continueChunkBtn.disabled = true;
+    this._continueChunkBtn.textContent = t('apiContinueChunkBusy', undefined, 'Continuing…');
+    try {
+      const selectedModel = this._chunkModelSelect.value;
+      const enteredKey = this._chunkKeyInput.value.trim();
+      if (
+        this._onSaveChunkApiConfig &&
+        (selectedModel !== this._lastSavedChunkModel || enteredKey !== this._lastSavedChunkKey)
+      ) {
+        await this._onSaveChunkApiConfig({ apiKey: enteredKey, model: selectedModel });
+        this._lastSavedChunkModel = selectedModel;
+        this._lastSavedChunkKey = enteredKey;
+      }
+      const res = await this._onContinueChunkAnalysis();
+      if (res && res.ok) {
+        this.showNotice(
+          t(
+            'apiFeedbackContinueStarted',
+            undefined,
+            'Keeping saved chunks and continuing analysis for remaining lines.'
+          ),
+          'ok',
+          'chunk'
+        );
+      } else {
+        this.showNotice(
+          res?.error ||
+            t(
+              'apiFeedbackReanalyzeNeedPlayback',
+              undefined,
+              'Play a Disney+ episode with AI Chunk ON to re-analyze.'
+            ),
+          'error',
+          'chunk'
+        );
+      }
+    } finally {
+      this._continueChunkBtn.disabled = false;
+      this._continueChunkBtn.textContent = t('apiContinueChunkBtn', undefined, 'Continue Chunk Analysis');
+    }
+  }
+
+  async _handleReanalyzeEpisode() {
+    if (!this._onReanalyzeEpisode) return;
+    this._reanalyzeEpBtn.disabled = true;
+    this._reanalyzeEpBtn.textContent = t('apiReanalyzeEpBusy', undefined, 'Re-analyzing…');
+    try {
+      const selectedModel = this._chunkModelSelect.value;
+      const enteredKey = this._chunkKeyInput.value.trim();
+      if (
+        this._onSaveChunkApiConfig &&
+        (selectedModel !== this._lastSavedChunkModel || enteredKey !== this._lastSavedChunkKey)
+      ) {
+        await this._onSaveChunkApiConfig({ apiKey: enteredKey, model: selectedModel });
+        this._lastSavedChunkModel = selectedModel;
+        this._lastSavedChunkKey = enteredKey;
+      }
+      const res = await this._onReanalyzeEpisode();
+      if (res && res.ok) {
+        this.showNotice(
+          t(
+            'apiFeedbackReanalyzeStarted',
+            undefined,
+            "Cleared this episode's cache and started re-analysis."
+          ),
+          'ok',
+          'chunk'
+        );
+      } else {
+        this.showNotice(
+          res?.error ||
+            t(
+              'apiFeedbackReanalyzeNeedPlayback',
+              undefined,
+              'Play a Disney+ episode with AI Chunk ON to re-analyze.'
+            ),
+          'error',
+          'chunk'
+        );
+      }
+    } finally {
+      this._reanalyzeEpBtn.disabled = false;
+      this._reanalyzeEpBtn.textContent = t('apiReanalyzeEpBtn', undefined, 'Re-analyze Chunks');
+    }
+  }
+
   async _handleClearChunkCache() {
     if (!this._onClearChunkCache) return;
     this._clearChunkCacheBtn.disabled = true;
@@ -720,7 +853,7 @@ export class ApiTab {
       this.showNotice(t('apiFeedbackCacheCleared', undefined, 'Saved chunk cache has been reset.'), 'ok', 'chunk');
     } finally {
       this._clearChunkCacheBtn.disabled = false;
-      this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset Chunk Cache');
+      this._clearChunkCacheBtn.textContent = t('apiClearCacheBtn', undefined, 'Reset All Cache');
     }
   }
 
@@ -806,6 +939,9 @@ export class ApiTab {
       ? t('apiKeySaved', undefined, 'Saved')
       : t('apiKeyUnset', undefined, 'Not set');
     this._chunkAutoCheckbox.checked = chunkCfg.autoPreprocess !== false;
+    if (this._chunkPromptCheckbox) {
+      this._chunkPromptCheckbox.checked = chunkCfg.promptOnCachedEpisode !== false;
+    }
 
     const isReuse = chunkCfg.searchTabMode !== 'new';
     this._tabReuseBtn.classList.toggle('is-active', isReuse);

@@ -89,7 +89,7 @@
     "message": "Disney+ 연결됨 · 확장 일시 중지됨 (OFF)"
   },
   "connLive": {
-    "message": "Disney+ 재생 중 · 실시간 연결됨"
+    "message": "재생 중 · 실시간 연결됨"
   },
   "footerHiddenTooltip": {
     "message": "화면 오버레이만 숨김 · 자막 리스트 및 Seek 정상 동작"
@@ -102,6 +102,12 @@
   },
   "footerHiddenSecondary": {
     "message": "보조 자막 가림"
+  },
+  "footerChunkStatAria": {
+    "message": "청크 분석 비율 및 개수 표시 전환"
+  },
+  "footerChunkStatTitle": {
+    "message": "청크 완료 · AI $1개 ($2%) · 로컬 사전 $3개 ($4%) · 전체 $5/$6 (클릭: 비율 ↔ 개수)"
   },
 
   "drawerOpenSidePanel": {
@@ -537,7 +543,10 @@
     "message": "사전 분석 & 검색 탭 옵션"
   },
   "apiChunkAutoLabel": {
-    "message": "재생 구간 청크 자동 사전 분석 (2~3분 단위)"
+    "message": "새 구간 청크 자동 분석 (끄면 저장된 캐시만 사용)"
+  },
+  "apiChunkPromptLabel": {
+    "message": "재시청 시 저장된 청크 사용 여부 묻기"
   },
   "apiSearchTabLabel": {
     "message": "검색 탭 열기 방식"
@@ -548,8 +557,20 @@
   "apiSearchTabNew": {
     "message": "매번 새 탭 열기"
   },
+  "apiContinueChunkBtn": {
+    "message": "이어서 청크 분석"
+  },
+  "apiContinueChunkBusy": {
+    "message": "이어서 분석 중…"
+  },
+  "apiReanalyzeEpBtn": {
+    "message": "다시 청크 분석"
+  },
+  "apiReanalyzeEpBusy": {
+    "message": "재분석 시작 중…"
+  },
   "apiClearCacheBtn": {
-    "message": "청크 캐시 초기화"
+    "message": "전체 캐시 초기화"
   },
   "apiClearCacheBusy": {
     "message": "초기화 중…"
@@ -617,6 +638,15 @@
   "apiFeedbackCacheCleared": {
     "message": "저장된 청크 캐시가 초기화되었습니다."
   },
+  "apiFeedbackContinueStarted": {
+    "message": "기존 청크를 유지한 채 미분석 구간을 이어서 분석합니다."
+  },
+  "apiFeedbackReanalyzeStarted": {
+    "message": "현재 에피소드 캐시를 비우고 재분석을 시작했습니다."
+  },
+  "apiFeedbackReanalyzeNeedPlayback": {
+    "message": "Disney+ 영상 재생 중 AI 청크를 켠 상태에서 실행해 주세요."
+  },
   "apiFeedbackAiDone": {
     "message": "싱크 완료 · AI 싱크 $1 ($2문장 일치)"
   },
@@ -681,6 +711,33 @@
   },
   "toastChunkCacheCleared": {
     "message": "청크 캐시가 초기화되었습니다"
+  },
+  "toastChunkContinuing": {
+    "message": "기존 청크를 유지하고 남은 구간을 이어서 분석합니다…"
+  },
+  "toastChunkReanalyzing": {
+    "message": "선택한 모델로 현재 에피소드를 다시 분석합니다…"
+  },
+  "chunkPromptTitle": {
+    "message": "저장된 청크 분석 기록"
+  },
+  "chunkPromptBody": {
+    "message": "이 에피소드에 저장된 청크 기록(AI $1 / $2개)이 있습니다.\n어떻게 진행하시겠습니까?"
+  },
+  "chunkPromptContinue": {
+    "message": "이어서 청크 분석"
+  },
+  "chunkPromptCacheOnly": {
+    "message": "기존 청크 사용"
+  },
+  "chunkPromptReanalyze": {
+    "message": "다시 청크 분석"
+  },
+  "chunkPromptDontAsk": {
+    "message": "다음부터 묻지 않고 기존 청크 자동 사용"
+  },
+  "chunkPromptHint": {
+    "message": "나중에 [API] > [AI 청크] 탭에서도 재분석·모델 변경이 가능합니다."
   },
   "toastHiddenCannotMoveSlot": {
     "message": "$1이 가려져 있어 위치를 이동할 수 없습니다. 자막 가리기를 해제해 주세요"

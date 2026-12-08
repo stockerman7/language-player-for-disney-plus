@@ -89,7 +89,7 @@
     "message": "Disney+ connected · Paused (OFF)"
   },
   "connLive": {
-    "message": "Disney+ playing · Connected"
+    "message": "Playing · Connected"
   },
   "footerHiddenTooltip": {
     "message": "Overlay hidden only · Transcript & seek remain active"
@@ -102,6 +102,12 @@
   },
   "footerHiddenSecondary": {
     "message": "Secondary Hidden"
+  },
+  "footerChunkStatAria": {
+    "message": "Toggle chunk stats between ratio and count"
+  },
+  "footerChunkStatTitle": {
+    "message": "Chunked · AI $1 ($2%) · Local dict $3 ($4%) · $5/$6 cues (Click: % ↔ count)"
   },
 
   "drawerOpenSidePanel": {
@@ -537,7 +543,10 @@
     "message": "Pre-Analysis & Search Tab Options"
   },
   "apiChunkAutoLabel": {
-    "message": "Auto pre-analyze upcoming chunks (2–3 min window)"
+    "message": "Auto-analyze new chunks (off: cached chunks only)"
+  },
+  "apiChunkPromptLabel": {
+    "message": "Ask before reusing cached chunks on rewatch"
   },
   "apiSearchTabLabel": {
     "message": "Search tab behavior"
@@ -548,8 +557,20 @@
   "apiSearchTabNew": {
     "message": "Open New Tab"
   },
+  "apiContinueChunkBtn": {
+    "message": "Continue Chunk Analysis"
+  },
+  "apiContinueChunkBusy": {
+    "message": "Continuing…"
+  },
+  "apiReanalyzeEpBtn": {
+    "message": "Re-analyze Chunks"
+  },
+  "apiReanalyzeEpBusy": {
+    "message": "Re-analyzing…"
+  },
   "apiClearCacheBtn": {
-    "message": "Reset Chunk Cache"
+    "message": "Reset All Cache"
   },
   "apiClearCacheBusy": {
     "message": "Resetting…"
@@ -617,6 +638,15 @@
   "apiFeedbackCacheCleared": {
     "message": "Saved chunk cache has been reset."
   },
+  "apiFeedbackContinueStarted": {
+    "message": "Keeping saved chunks and continuing analysis for remaining lines."
+  },
+  "apiFeedbackReanalyzeStarted": {
+    "message": "Cleared this episode's cache and started re-analysis."
+  },
+  "apiFeedbackReanalyzeNeedPlayback": {
+    "message": "Play a Disney+ episode with AI Chunk ON to re-analyze."
+  },
   "apiFeedbackAiDone": {
     "message": "Synced · AI Sync $1 ($2 lines matched)"
   },
@@ -681,6 +711,33 @@
   },
   "toastChunkCacheCleared": {
     "message": "Chunk cache cleared"
+  },
+  "toastChunkContinuing": {
+    "message": "Keeping saved chunks and analyzing remaining lines…"
+  },
+  "toastChunkReanalyzing": {
+    "message": "Re-analyzing current episode with selected model…"
+  },
+  "chunkPromptTitle": {
+    "message": "Saved Chunk Cache Found"
+  },
+  "chunkPromptBody": {
+    "message": "Found cached AI chunks for this episode ($1 / $2).\nHow would you like to proceed?"
+  },
+  "chunkPromptContinue": {
+    "message": "Continue Chunk Analysis"
+  },
+  "chunkPromptCacheOnly": {
+    "message": "Use Existing Chunks"
+  },
+  "chunkPromptReanalyze": {
+    "message": "Re-analyze Chunks"
+  },
+  "chunkPromptDontAsk": {
+    "message": "Don't ask again — always reuse saved chunks"
+  },
+  "chunkPromptHint": {
+    "message": "You can also re-analyze or switch models anytime in API > AI Chunk."
   },
   "toastHiddenCannotMoveSlot": {
     "message": "$1 subtitles are hidden. Unhide them to adjust position."

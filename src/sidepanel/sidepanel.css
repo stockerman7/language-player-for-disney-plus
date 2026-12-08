@@ -189,24 +189,111 @@ html, body {
 }
 
 .dlp-conn-status {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 7px;
   font-size: 11.5px;
   color: var(--text-secondary);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#dlp-conn-text {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.dlp-footer-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dlp-footer-chunk-stat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: border-box;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.dlp-footer-chunk-stat:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.dlp-footer-chunk-stat:focus-visible {
+  outline: 1px solid var(--accent-border);
+  outline-offset: 1px;
+}
+
+.dlp-chunk-stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+}
+
+.dlp-chunk-stat-icon {
+  width: 12.5px;
+  height: 12.5px;
+  flex-shrink: 0;
+}
+
+.dlp-chunk-stat-item.is-ai .dlp-chunk-stat-icon {
+  color: var(--accent-bright);
+  opacity: 0.85;
+}
+
+.dlp-chunk-stat-item.is-ai.is-zero .dlp-chunk-stat-icon {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+.dlp-chunk-stat-item.is-local .dlp-chunk-stat-icon {
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
+.dlp-chunk-stat-item.is-local.is-zero .dlp-chunk-stat-icon {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+.dlp-chunk-stat-item.is-zero .dlp-chunk-stat-val {
+  color: var(--text-muted);
+}
+
 .dlp-footer-hidden-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  justify-content: center;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 600;
+  line-height: 1;
   color: var(--warn);
   background: rgba(251, 191, 36, 0.12);
   border: 1px solid rgba(251, 191, 36, 0.32);
@@ -652,6 +739,14 @@ html, body {
   background: rgba(251, 191, 36, 0.72);
   color: #111315;
   font-weight: 650;
+}
+
+.dlp-cue-chunk {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(45, 212, 191, 0.72);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
 }
 
 .dlp-cue-main {

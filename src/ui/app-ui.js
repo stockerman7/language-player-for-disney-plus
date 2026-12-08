@@ -4,6 +4,7 @@
 import { ShadowHost } from './host.js';
 import { SubtitleOverlay } from './overlay.js';
 import { FloatingTrigger } from './drawer.js';
+import { ChunkCachePrompt } from './chunk-cache-prompt.js';
 
 export function createAppUI({
   settings,
@@ -73,6 +74,8 @@ export function createAppUI({
     },
   });
 
+  const cachePrompt = new ChunkCachePrompt({ root });
+
   const onLayoutChange = () => {
     host.ensureAttached();
     trigger.updateTriggerPosition({ force: true });
@@ -97,6 +100,9 @@ export function createAppUI({
 
       if ((!payload.playbackActive || !enabled) && overlay.getDragMode()) {
         overlay.setDragMode(null);
+      }
+      if (!enabled || !(payload.settings && payload.settings.chunkEnabled)) {
+        cachePrompt.dismiss();
       }
 
       if (payload.playbackActive && enabled) {
@@ -135,9 +141,20 @@ export function createAppUI({
       overlay.dismissHover(options);
     },
 
+    showChunkCachePrompt(options) {
+      host.setVisible(true);
+      overlay.dismissHover({ resume: false });
+      return cachePrompt.show(options);
+    },
+
+    dismissChunkCachePrompt() {
+      cachePrompt.dismiss();
+    },
+
     destroy() {
       clearInterval(alignTimer);
       if (toastTimer) clearTimeout(toastTimer);
+      cachePrompt.destroy();
       trigger.destroy();
       overlay.destroy();
       window.removeEventListener('resize', onLayoutChange);

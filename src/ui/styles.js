@@ -1212,5 +1212,146 @@ export function getStyles() {
     .dlp-tip-box strong {
       color: var(--text-primary);
     }
+
+    /* ============ Rewatch Cached Chunk Confirmation Mini-Modal ============ */
+    .dlp-cache-prompt-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(11, 13, 16, 0.56);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      pointer-events: auto;
+    }
+
+    .dlp-cache-prompt-backdrop.is-visible {
+      display: flex;
+    }
+
+    .dlp-cache-prompt-card {
+      width: min(350px, calc(100vw - 32px));
+      padding: 16px 18px 14px;
+      border-radius: 12px;
+      background: rgba(24, 27, 31, 0.96);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+
+    .dlp-cache-prompt-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dlp-cache-prompt-icon {
+      width: 15px;
+      height: 15px;
+      color: var(--accent-bright);
+      flex-shrink: 0;
+    }
+
+    .dlp-cache-prompt-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .dlp-cache-prompt-body {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      white-space: pre-line;
+    }
+
+    .dlp-cache-prompt-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .dlp-cache-prompt-sub-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dlp-cache-prompt-btn {
+      flex: 1;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .dlp-cache-prompt-btn.is-full {
+      flex: none;
+      width: 100%;
+    }
+
+    .dlp-cache-prompt-btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--text-muted);
+    }
+
+    .dlp-cache-prompt-btn.is-primary {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-bright);
+    }
+
+    .dlp-cache-prompt-btn.is-primary:hover {
+      background: rgba(20, 184, 166, 0.24);
+      border-color: var(--accent-bright);
+    }
+
+    .dlp-cache-prompt-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+      padding-top: 2px;
+    }
+
+    .dlp-cache-prompt-check:hover {
+      color: var(--text-secondary);
+    }
+
+    .dlp-cache-prompt-checkbox {
+      width: 13px;
+      height: 13px;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .dlp-cache-prompt-hint {
+      margin: -4px 0 0;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
   `;
 }
