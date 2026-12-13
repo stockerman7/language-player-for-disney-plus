@@ -131,7 +131,7 @@ export class ChunkCachePrompt {
     this._bodyEl.textContent = t(
       'chunkPromptBody',
       [String(cachedCount), String(safeTotal)],
-      'Found cached AI chunks for this episode ($1 / $2).\nHow would you like to proceed?'
+      'Found cached AI chunks for this episode ($1 / $2). How would you like to proceed?'
     );
     this._backdrop.classList.add('is-visible');
 
@@ -162,6 +162,17 @@ export class ChunkCachePrompt {
   _finish(action) {
     const dontAskAgain = Boolean(this._dontAskCheckbox.checked);
     this._backdrop.classList.remove('is-visible');
+    try {
+      const rootNode = this._root && typeof this._root.getRootNode === 'function' ? this._root.getRootNode() : null;
+      if (rootNode && rootNode.activeElement && typeof rootNode.activeElement.blur === 'function') {
+        rootNode.activeElement.blur();
+      }
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    } catch {
+      // Ignore blur errors
+    }
     if (this._keyHandler) {
       window.removeEventListener('keydown', this._keyHandler, true);
       this._keyHandler = null;

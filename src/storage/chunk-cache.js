@@ -4,6 +4,21 @@
 // Only persists 'ai' results so 'fallback' cues can upgrade to AI once quota/key is available.
 
 import { extractEpisodeKey } from './ai-sync-cache.js';
+import { normalizeChunkCategory } from '../core/chunk-engine.js';
+
+const CATEGORY_TO_CODE = {
+  idiom_phrasal: 'a',
+  spoken_expr: 'b',
+  cultural_icon: 'c',
+  advanced_vocab: 'd',
+};
+
+const CODE_TO_CATEGORY = {
+  a: 'idiom_phrasal',
+  b: 'spoken_expr',
+  c: 'cultural_icon',
+  d: 'advanced_vocab',
+};
 
 export const CHUNK_CACHE_STORAGE_KEY = 'dlp_chunk_cache_v1';
 export const MAX_CACHED_CHUNK_EPISODES = 200;
@@ -39,11 +54,16 @@ function encodeChunkTuple(chunk) {
     ? chunk.subChunks.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 2)
     : [];
   const isUser = chunk?.source === 'user';
+  const category = normalizeChunkCategory(chunk?.category);
+  const catCode = CATEGORY_TO_CODE[category] || 'a';
 
-  // Compact tuple: [surface, baseFormOrEmpty, meaningEn, subChunks?, isUser?]
+  // Compact tuple: [surface, baseFormOrEmpty, meaningEn, subChunks?, isUser?, catCode?]
+  // Omit default trailing fields to keep episode payloads ultra-compact (~25-35KB).
   const baseEncoded = baseForm && baseForm !== surface ? baseForm : '';
   const tuple = [surface, baseEncoded, meaningEn];
-  if (isUser) {
+  if (catCode !== 'a') {
+    tuple.push(subChunks, isUser ? 1 : 0, catCode);
+  } else if (isUser) {
     tuple.push(subChunks, 1);
   } else if (subChunks.length > 0) {
     tuple.push(subChunks);
@@ -61,7 +81,9 @@ function decodeChunkItem(item) {
       ? item[3].map((s) => String(s || '').trim()).filter(Boolean)
       : [];
     const source = item[4] === 1 ? 'user' : 'ai';
-    return { surface, baseForm, meaningEn, subChunks, source };
+    const rawCat = typeof item[5] === 'string' ? CODE_TO_CATEGORY[item[5]] || item[5] : 'idiom_phrasal';
+    const category = normalizeChunkCategory(rawCat);
+    return { surface, baseForm, category, meaningEn, subChunks, source };
   }
   if (item && typeof item === 'object' && item.surface) {
     const surface = String(item.surface).trim();
@@ -69,6 +91,7 @@ function decodeChunkItem(item) {
     return {
       surface,
       baseForm: String(item.baseForm || surface).trim(),
+      category: normalizeChunkCategory(item.category),
       meaningEn: String(item.meaningEn || '').trim(),
       subChunks: Array.isArray(item.subChunks)
         ? item.subChunks.map((s) => String(s || '').trim()).filter(Boolean)

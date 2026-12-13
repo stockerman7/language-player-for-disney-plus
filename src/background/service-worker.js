@@ -287,10 +287,23 @@ function registerSidePanelPort(tabId, port) {
   set.add(port);
 }
 
+function notifyRefocusPlayer(tabId) {
+  if (typeof tabId !== 'number') return;
+  try {
+    const p = chrome.tabs.sendMessage(tabId, { type: 'DLP_REFOCUS_PLAYER' });
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
+  } catch {
+    // Ignore closed/non-Disney tabs
+  }
+}
+
 function unregisterSidePanelPort(port) {
   for (const [tabId, set] of sidePanelPorts.entries()) {
     if (set.delete(port) && set.size === 0) {
       sidePanelPorts.delete(tabId);
+      notifyRefocusPlayer(tabId);
     }
   }
 }
@@ -340,6 +353,8 @@ function toggleSidePanelForTab(tabId, url) {
   return (async () => {
     try {
       await openPromise;
+      // Keep keyboard focus on the video player until the user clicks inside the Side Panel
+      setTimeout(() => notifyRefocusPlayer(tabId), 60);
       return { ok: true, action: 'opened' };
     } catch (err) {
       return {

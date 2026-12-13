@@ -7,9 +7,11 @@ import {
   buildGoogleSearchUrl,
   buildWordLookupPrompt,
   computeChunkSourceStats,
+  filterChunksBySettings,
   isEnglishSubtitleTrack,
   isNonDialogueCue,
   mapChunksToTokens,
+  normalizeChunkCategory,
   parseChunkBatchResponse,
   parseWordLookupResponse,
   planSlidingWindowBatch,
@@ -34,8 +36,11 @@ import {
   trimChunkCacheStore,
 } from '../src/storage/chunk-cache.js';
 import {
+  CHUNK_FILTER_PRESETS,
   CHUNK_MODELS,
   DEFAULT_CHUNK_API,
+  DEFAULT_CHUNK_FILTER,
+  SettingsStore,
   sanitizeSettings,
 } from '../src/storage/settings.js';
 import {
@@ -900,4 +905,227 @@ test('SubtitlesTab renders display-only chunk underlines incrementally and clear
   } finally {
     globalThis.document = prevDocument;
   }
+});
+
+test('chunkFilter defaults to immersion preset and resolves presets <-> custom accurately', async () => {
+  const fresh = sanitizeSettings({});
+  assert.equal(fresh.chunkFilter.preset, 'immersion');
+  assert.deepEqual(fresh.chunkFilter.categories, {
+    idiom_phrasal: true,
+    spoken_expr: true,
+    cultural_icon: true,
+    advanced_vocab: false,
+  });
+
+  // Preset-only input expands categories automatically
+  const minimal = sanitizeSettings({ chunkFilter: { preset: 'minimal' } });
+  assert.equal(minimal.chunkFilter.preset, 'minimal');
+  assert.deepEqual(minimal.chunkFilter.categories, CHUNK_FILTER_PRESETS.minimal);
+
+  // Manual combination resolves to custom, and matching back resolves to preset name
+  const store = new SettingsStore();
+  assert.equal(store.get().chunkFilter.preset, DEFAULT_CHUNK_FILTER.preset);
+  await store.updateChunkFilter({ categories: { cultural_icon: false } });
+  assert.equal(store.get().chunkFilter.preset, 'custom');
+  assert.equal(store.get().chunkFilter.categories.cultural_icon, false);
+
+  await store.updateChunkFilter({ preset: 'all' });
+  assert.equal(store.get().chunkFilter.preset, 'all');
+  assert.equal(store.get().chunkFilter.categories.advanced_vocab, true);
+});
+
+test('chunk category parsing, 0ms filtering, user chunk protection, and compact cache round-trip', async () => {
+  const batchCues = [
+    { id: 'c1', text: 'What the hell, Einstein threw a grenade and got kicked off!' },
+  ];
+  const rawResp = JSON.stringify({
+    items: [
+      {
+        cueId: 'c1',
+        chunks: [
+          {
+            surface: 'got kicked off',
+            baseForm: 'get kicked off',
+            category: 'idiom_phrasal',
+            meaningEn: 'be forced to leave',
+            subChunks: ['kick off'],
+          },
+          {
+            surface: 'What the hell',
+            baseForm: 'what the hell',
+            category: 'spoken_expr',
+            meaningEn: 'exclamation of shock',
+            subChunks: [],
+          },
+          {
+            surface: 'Einstein',
+            baseForm: 'Albert Einstein',
+            category: 'cultural_icon',
+            meaningEn: 'famous physicist',
+            subChunks: [],
+          },
+          {
+            surface: 'grenade',
+            baseForm: 'grenade',
+            category: 'advanced_vocab',
+            meaningEn: 'small hand-thrown explosive',
+            subChunks: [],
+          },
+          {
+            surface: 'threw',
+            baseForm: 'throw',
+            category: 'unknown_future_type',
+            meaningEn: 'send through air',
+            subChunks: [],
+          },
+        ],
+      },
+    ],
+  });
+
+  const parsed = parseChunkBatchResponse(rawResp, batchCues);
+  assert.equal(parsed.ok, true);
+  const chunks = parsed.chunksByCueId.c1.chunks;
+  assert.equal(chunks[0].category, 'idiom_phrasal');
+  assert.equal(chunks[1].category, 'spoken_expr');
+  assert.equal(chunks[2].category, 'cultural_icon');
+  assert.equal(chunks[3].category, 'advanced_vocab');
+  assert.equal(chunks[4].category, 'idiom_phrasal');
+  assert.equal(normalizeChunkCategory('d'), 'advanced_vocab');
+
+  // Add a user-promoted chunk (Alt+Hover) — must ALWAYS survive even when all categories are OFF
+  const withUser = [
+    ...chunks,
+    {
+      surface: 'threw a',
+      baseForm: 'throw a',
+      category: 'advanced_vocab',
+      meaningEn: 'user looked up',
+      subChunks: [],
+      source: 'user',
+    },
+  ];
+
+  const immersionFiltered = filterChunksBySettings(withUser, {
+    preset: 'immersion',
+    categories: CHUNK_FILTER_PRESETS.immersion,
+  });
+  assert.deepEqual(
+    immersionFiltered.map((c) => c.surface),
+    ['got kicked off', 'What the hell', 'Einstein', 'threw', 'threw a']
+  );
+
+  const allOffFiltered = filterChunksBySettings(withUser, {
+    preset: 'custom',
+    categories: {
+      idiom_phrasal: false,
+      spoken_expr: false,
+      cultural_icon: false,
+      advanced_vocab: false,
+    },
+  });
+  assert.deepEqual(
+    allOffFiltered.map((c) => c.surface),
+    ['threw a'],
+    'User-promoted chunks must always remain visible regardless of filter toggles'
+  );
+
+  // Side Panel highlights payload respects chunkFilter
+  const cacheMap = new Map([['c1', { source: 'ai', chunks: withUser }]]);
+  const highlightsMinimal = buildChunkHighlightsPayload(batchCues, cacheMap, {
+    preset: 'minimal',
+    categories: CHUNK_FILTER_PRESETS.minimal,
+  });
+  assert.deepEqual(
+    highlightsMinimal.c1.map((c) => c.surface),
+    ['got kicked off', 'threw', 'threw a']
+  );
+
+  // Compact cache round-trip preserves all 4 categories + backward-compatible legacy tuples
+  const mem = {};
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async (key) => ({ [key]: mem[key] }),
+        set: async (obj) => Object.assign(mem, obj),
+      },
+    },
+  };
+  try {
+    await saveEpisodeChunkCache('/play/ep-cat-test', 'en', cacheMap);
+    const loaded = await loadEpisodeChunkCache('/play/ep-cat-test', 'en');
+    const loadedChunks = loaded.get('c1').chunks;
+    assert.deepEqual(
+      loadedChunks.map((c) => [c.surface, c.category, c.source]),
+      [
+        ['got kicked off', 'idiom_phrasal', 'ai'],
+        ['What the hell', 'spoken_expr', 'ai'],
+        ['Einstein', 'cultural_icon', 'ai'],
+        ['grenade', 'advanced_vocab', 'ai'],
+        ['threw', 'idiom_phrasal', 'ai'],
+        ['threw a', 'advanced_vocab', 'user'],
+      ]
+    );
+
+    // Legacy v4 tuple without item[5] decodes cleanly as idiom_phrasal
+    const legacyKey = buildChunkCacheKey('/play/ep-legacy-cat', 'en');
+    mem[CHUNK_CACHE_STORAGE_KEY][legacyKey] = {
+      updatedAt: Date.now(),
+      c: { c9: [['put up with', '', 'tolerate']] },
+      e: [],
+    };
+    const loadedLegacy = await loadEpisodeChunkCache('/play/ep-legacy-cat', 'en');
+    assert.equal(loadedLegacy.get('c9').chunks[0].category, 'idiom_phrasal');
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
+});
+
+test('comma-list non-merging, inflected compound promotion, separable phrasal promotion, and new settings defaults', () => {
+  // 1) Comma-separated list must NOT bridge into a single chunk when surface lacks comma
+  const listTokens = tokenizeSubtitleText('He used intuition, savvy, and cunning.');
+  const badMerged = mapChunksToTokens(listTokens, [
+    { surface: 'intuition savvy', baseForm: 'intuition savvy', meaningEn: 'bad merge', subChunks: [] },
+  ]);
+  assert.equal(badMerged.matchedChunks.length, 0);
+
+  // Valid comma idiom with explicit comma in surface still matches cleanly
+  const commaIdiomTokens = tokenizeSubtitleText('Oh, my God.');
+  const goodComma = mapChunksToTokens(commaIdiomTokens, [
+    { surface: 'Oh, my God', baseForm: 'oh my god', meaningEn: 'exclamation', subChunks: [] },
+  ]);
+  assert.equal(goodComma.matchedChunks.length, 1);
+
+  // 2) Inflected compound promotion: hovering "measures" in "Tape measures?" with baseForm "tape measure"
+  const tapeRes = promoteWordLookupToCueChunks('-[Mabel] Oh, my God. -[Charles] Tape measures?', [], {
+    word: 'measures',
+    baseForm: 'tape measure',
+    meaningEn: 'A flexible ruler used for measuring length.',
+  });
+  assert.equal(tapeRes.promoted, true);
+  assert.equal(tapeRes.chunks[0].surface, 'Tape measures');
+  assert.equal(tapeRes.chunks[0].baseForm, 'tape measure');
+
+  // 3) Separable phrasal verb promotion: hovering "took" in "Because Tippy never took the tiara off willingly."
+  const takeOffRes = promoteWordLookupToCueChunks(
+    'Because Tippy never took the tiara off willingly.',
+    [],
+    {
+      word: 'took',
+      baseForm: 'take off',
+      meaningEn: 'To remove a piece of clothing or an accessory.',
+    }
+  );
+  assert.equal(takeOffRes.promoted, true);
+  assert.equal(takeOffRes.chunks[0].surface, 'took the tiara off');
+  assert.equal(takeOffRes.chunks[0].baseForm, 'take off');
+
+  // 4) KeyC toggleChunk default & listTextSize clamping (1..3)
+  const s = sanitizeSettings({ listTextSize: 99 });
+  assert.equal(s.hotkeys.toggleChunk.code, 'KeyC');
+  assert.equal(s.hotkeys.toggleChunk.enabled, true);
+  assert.equal(s.listTextSize, 3);
+  assert.equal(sanitizeSettings({}).listTextSize, 2);
+  assert.equal(sanitizeSettings({ listTextSize: 0 }).listTextSize, 1);
 });

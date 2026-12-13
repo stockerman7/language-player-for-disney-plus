@@ -14,10 +14,12 @@ export function createAppUI({
   getCachedWordMeaning,
   onLookupWord,
   onRemoveChunk,
+  onClearChunkCacheItem,
   onHoverPause,
   onHoverResume,
   onSearchLookup,
   onReplayCue,
+  onRestorePlayerFocus,
 }) {
   const host = new ShadowHost();
   const root = host.mount();
@@ -54,6 +56,7 @@ export function createAppUI({
     getCachedWordMeaning,
     onLookupWord,
     onRemoveChunk,
+    onClearChunkCacheItem,
     onHoverPause,
     onHoverResume,
     onSearchLookup,
@@ -72,6 +75,7 @@ export function createAppUI({
         settings.update({ chunkEnabled: next });
       }
     },
+    onRestorePlayerFocus,
   });
 
   const cachePrompt = new ChunkCachePrompt({ root });
@@ -133,8 +137,8 @@ export function createAppUI({
 
     showToast,
 
-    refreshChunks() {
-      overlay.refreshChunks();
+    refreshChunks(options) {
+      overlay.refreshChunks(options);
     },
 
     dismissChunkHover(options) {

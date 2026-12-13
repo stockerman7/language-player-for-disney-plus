@@ -1,6 +1,6 @@
 # Privacy Policy for Language Player for Disney+
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-13
 
 Language Player for Disney+ is a browser extension designed for language learning while watching videos on Disney+. This policy explains what data the extension accesses, how it is stored, and when any data leaves your device.
 
@@ -8,7 +8,7 @@ Language Player for Disney+ is a browser extension designed for language learnin
 
 The extension stores the following data **locally on your device only** (using your browser's local extension storage):
 
-- **Subtitle & UI preferences**: Selected primary/secondary subtitle languages, font size, color, shadow, background opacity, vertical position, custom keyboard shortcuts, Chunk Mode toggle, and search tab preference.
+- **Subtitle & UI preferences**: Selected primary/secondary subtitle languages, font size, color, shadow, background opacity, vertical position, Side Panel subtitle list text size, custom keyboard shortcuts, Chunk Mode toggle, Chunk Display Filter preset/categories, and search tab preference.
 - **Subtitle bookmarks**: Per-episode hashed identifiers of subtitle lines you explicitly star/bookmark (LRU max 200 episodes).
 - **Cached AI sync offsets**: Per-episode subtitle timing offset values (in seconds) computed by the optional AI Auto-Sync feature.
 - **Cached chunk analysis**: Per-episode compact linguistic chunk metadata (phrasal verbs, idioms, definitions) computed by the optional Chunk Mode feature (byte-budgeted LRU up to 200 episodes / 7.5MB max) to avoid redundant API requests.
@@ -60,7 +60,7 @@ For privacy questions or support, please contact: **stockerman7@gmail.com** or o
 
 # 개인정보처리방침 (한국어 요약)
 
-**최종 수정일:** 2026-12-09
+**최종 수정일:** 2026-12-13
 
 - **로컬 저장 전용**: 자막 스타일 설정, 단축키 설정, 에피소드별 북마크, AI 싱크 보정값, 에피소드별 컴팩트 청크 분석 캐시(7.5MB 바이트 예산 LRU, 최대 200편), 그리고 사용자가 선택적으로 입력한 Gemini API 키는 오직 사용자의 브라우저 로컬 저장소(`chrome.storage.local`)에만 보관됩니다.
 - **개발자 서버 미운영**: 개발자는 어떠한 개인정보·시청 기록·분석 로그도 수집하거나 별도 서버로 전송하지 않습니다.

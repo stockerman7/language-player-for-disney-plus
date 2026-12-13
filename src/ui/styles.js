@@ -281,13 +281,23 @@ export function getStyles() {
 
     .dlp-sub-token.is-hover-active {
       background: rgba(20, 184, 166, 0.28);
-      border-radius: 2px;
+      border-radius: 4px;
       text-decoration: underline;
       text-decoration-style: solid;
       text-decoration-color: #2dd4bf;
       text-underline-offset: 5px;
       text-decoration-thickness: 2.5px;
       color: #ffffff;
+    }
+
+    .dlp-sub-token.is-hover-active.is-chunk-join-left {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .dlp-sub-token.is-hover-active.is-chunk-join-right {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
     }
 
     .dlp-sub-noise {
@@ -1225,11 +1235,12 @@ export function getStyles() {
       background: rgba(11, 13, 16, 0.56);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
-      pointer-events: auto;
+      pointer-events: none;
     }
 
     .dlp-cache-prompt-backdrop.is-visible {
       display: flex;
+      pointer-events: auto;
     }
 
     .dlp-cache-prompt-card {
@@ -1272,6 +1283,7 @@ export function getStyles() {
       line-height: 1.55;
       color: var(--text-secondary);
       white-space: pre-line;
+      word-break: keep-all;
     }
 
     .dlp-cache-prompt-actions {

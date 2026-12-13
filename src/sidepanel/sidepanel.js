@@ -136,6 +136,9 @@ class SidePanelController {
       onToggleSecondaryInList: (show) => {
         this.settings.update({ showSecondaryInList: show });
       },
+      onChangeListTextSize: (listTextSize) => {
+        this.settings.update({ listTextSize });
+      },
       onToggleStar: (bookmarkKey) => this._toggleCueBookmark(bookmarkKey),
       onClearAllStars: () => this._clearAllEpisodeBookmarks(),
       onToggleBookmarkFilter: (active) => {
@@ -173,6 +176,9 @@ class SidePanelController {
       },
       onSaveChunkApiConfig: async (patch) => {
         await this.settings.updateChunkApi(patch);
+      },
+      onSaveChunkFilter: async (patch) => {
+        await this.settings.updateChunkFilter(patch);
       },
       onContinueChunkAnalysis: async () => {
         return await this._sendToActiveTab({ type: 'DLP_CONTINUE_CHUNK_ANALYSIS' });

@@ -282,7 +282,7 @@
     "message": "아직 감지된 주 자막이 없습니다.\n영상 재생이 시작되면 자동으로 자막이 수집됩니다."
   },
   "subEmptyBookmarks": {
-    "message": "즐겨찾기(별)로 표시한 자막이 없습니다.\n자막 행의 ☆ 아이콘을 눌러 저장해 보세요."
+    "message": "즐겨찾기로 표시한 자막이 없습니다.\n자막 행의 ☆ 아이콘을 눌러 저장해 보세요.\n상단 ★ 버튼을 Option(Alt)+클릭하면 전체 삭제됩니다."
   },
   "noticeChunkPriority": {
     "message": "청크 우선 분석 중…"
@@ -585,7 +585,7 @@
     "message": "호버 조회 팁: "
   },
   "apiChunkTipHoverBody": {
-    "message": "기본 호버는 밑줄 표시된 핵심 청크(구동사·관용구·유명인)에 반응합니다. Alt(Option)+호버로 개별 단어 뜻을 조회해 청크로 추가하고, Shift+호버로 불필요한 청크 밑줄을 바로 제거할 수 있습니다."
+    "message": "기본 호버는 밑줄 표시된 핵심 청크(구동사·관용구·유명인)에 반응합니다. Alt(Option)+호버로 단어·연관 구문을 분석해 청크로 추가하고, Shift+호버로 청크 밑줄을 제거하며, Ctrl+호버로 선택 구간의 캐시를 비운 뒤 Alt(Option)+호버로 다시 분석할 수 있습니다."
   },
   "apiChunkTipFallbackTitle": {
     "message": "독립 저장 · 폴백 지원: "
@@ -722,7 +722,7 @@
     "message": "저장된 청크 분석 기록"
   },
   "chunkPromptBody": {
-    "message": "이 에피소드에 저장된 청크 기록(AI $1 / $2개)이 있습니다.\n어떻게 진행하시겠습니까?"
+    "message": "이 에피소드에 저장된 청크 기록(AI $1 / $2개)이 있습니다. 어떻게 진행하시겠습니까?"
   },
   "chunkPromptContinue": {
     "message": "이어서 청크 분석"
@@ -958,5 +958,74 @@
   },
   "errChunkBatchGeneric": {
     "message": "청크 배치 분석 오류: $1"
+  },
+  "apiChunkFilterCardTitle": {
+    "message": "청크 표시 필터"
+  },
+  "apiChunkFilterPresetAll": {
+    "message": "전체"
+  },
+  "apiChunkFilterPresetImmersion": {
+    "message": "실전 몰입"
+  },
+  "apiChunkFilterPresetMinimal": {
+    "message": "핵심 숙어"
+  },
+  "apiChunkFilterPresetCustom": {
+    "message": "사용자 지정"
+  },
+  "apiChunkFilterDetailToggle": {
+    "message": "세부 필터 설정"
+  },
+  "apiChunkFilterCatIdiomTitle": {
+    "message": "구동사 · 관용구 · 연어"
+  },
+  "apiChunkFilterCatIdiomDesc": {
+    "message": "예: put up with, worth a shot, make sense"
+  },
+  "apiChunkFilterCatSpokenTitle": {
+    "message": "짧은 구어 표현 · 감탄문"
+  },
+  "apiChunkFilterCatSpokenDesc": {
+    "message": "예: What the hell, Fair enough, Beats me"
+  },
+  "apiChunkFilterCatCulturalTitle": {
+    "message": "유명인 · 역사 · 문화 아이콘"
+  },
+  "apiChunkFilterCatCulturalDesc": {
+    "message": "예: Albert Einstein, Shakespeare, Taylor Swift"
+  },
+  "apiChunkFilterCatVocabTitle": {
+    "message": "생소한 사물 · B2+/C1 어휘"
+  },
+  "apiChunkFilterCatVocabDesc": {
+    "message": "예: grenade, splintery, chandelier"
+  },
+  "apiChunkFilterHint": {
+    "message": "필터 변경은 API 재호출 없이 즉시 반영됩니다. Alt(Option)+호버로 추가한 청크는 항상 표시됩니다."
+  },
+  "hkGroupChunk": {
+    "message": "AI 청크"
+  },
+  "hkToggleChunk": {
+    "message": "AI 청크 모드 On/Off"
+  },
+  "toastChunkItemCacheCleared": {
+    "message": "선택 구간 캐시 비움 · Opt+호버로 다시 분석할 수 있습니다"
+  },
+  "subListSizeAria": {
+    "message": "자막 목록 글자 크기"
+  },
+  "subListSizeTitle": {
+    "message": "자막 목록 글자 크기: $1"
+  },
+  "subListSizeSmall": {
+    "message": "작게"
+  },
+  "subListSizeDefault": {
+    "message": "기본"
+  },
+  "subListSizeLarge": {
+    "message": "크게"
   }
 }

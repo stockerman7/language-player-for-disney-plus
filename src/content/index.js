@@ -7,6 +7,7 @@ import { targetCue } from '../core/playback.js';
 import {
   buildChunkHighlightsPayload,
   computeChunkSourceStats,
+  filterChunksBySettings,
   isEnglishSubtitleTrack,
   normalizeTokenWord,
   planSlidingWindowBatch,
@@ -163,6 +164,7 @@ class DisneyLanguagePlayerApp {
     this._lastChunkApiKey = String(initialSettings.chunkApi?.apiKey || '').trim();
     this._lastChunkModel = String(initialSettings.chunkApi?.model || '');
     this._lastChunkAutoPreprocess = initialSettings.chunkApi?.autoPreprocess !== false;
+    this._lastChunkFilterSig = JSON.stringify(initialSettings.chunkFilter?.categories || {});
     this.adapter.setNativeSuppression(this._lastEnabled);
     this.adapter.setAiSyncEnabled(Boolean(this.settings.get().aiSync?.enabled));
     this._syncPreferencesToAdapter();
@@ -220,15 +222,18 @@ class DisneyLanguagePlayerApp {
       const nextChunkApiKey = String(nextSettings.chunkApi?.apiKey || '').trim();
       const nextChunkModel = String(nextSettings.chunkApi?.model || '');
       const nextAutoPreprocess = nextSettings.chunkApi?.autoPreprocess !== false;
+      const nextChunkFilterSig = JSON.stringify(nextSettings.chunkFilter?.categories || {});
       const chunkToggled = nextChunkEnabled !== this._lastChunkEnabled;
       const apiKeyChanged = nextChunkApiKey !== this._lastChunkApiKey;
       const modelChanged = nextChunkModel !== this._lastChunkModel;
       const autoPreprocessChanged = nextAutoPreprocess !== this._lastChunkAutoPreprocess;
+      const chunkFilterChanged = nextChunkFilterSig !== this._lastChunkFilterSig;
 
       this._lastChunkEnabled = nextChunkEnabled;
       this._lastChunkApiKey = nextChunkApiKey;
       this._lastChunkModel = nextChunkModel;
       this._lastChunkAutoPreprocess = nextAutoPreprocess;
+      this._lastChunkFilterSig = nextChunkFilterSig;
 
       if (chunkToggled) {
         if (!nextChunkEnabled) {
@@ -291,6 +296,14 @@ class DisneyLanguagePlayerApp {
           if (nextAutoPreprocess) {
             this._maybeStartChunkPreprocessing({ force: true });
           }
+        }
+      }
+
+      if (chunkFilterChanged) {
+        // 0ms client-side filter update — zero API calls, instant overlay + Side Panel refresh
+        this._chunkRevision += 1;
+        if (this.ui && typeof this.ui.refreshChunks === 'function') {
+          this.ui.refreshChunks({ force: true });
         }
       }
 
@@ -401,7 +414,11 @@ class DisneyLanguagePlayerApp {
     };
 
     if (includeChunkHighlights) {
-      snapshot.chunkHighlights = buildChunkHighlightsPayload(primaryCues, this._chunkCache);
+      snapshot.chunkHighlights = buildChunkHighlightsPayload(
+        primaryCues,
+        this._chunkCache,
+        this.settings.get().chunkFilter
+      );
     }
 
     return snapshot;
@@ -571,6 +588,17 @@ class DisneyLanguagePlayerApp {
         return;
       }
 
+      if (message.type === 'DLP_REFOCUS_PLAYER') {
+        try {
+          window.focus();
+        } catch {
+          // Ignore
+        }
+        this._focusVideoPlayer();
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (message.type === 'DLP_SET_RECORDING') {
         this.hotkeys.setRecording(Boolean(message.recording));
         sendResponse({ ok: true });
@@ -670,7 +698,12 @@ class DisneyLanguagePlayerApp {
           getCueChunks: (cue) => {
             if (!cue || !cue.id) return null;
             const hit = this._chunkCache.get(cue.id);
-            if (hit) return hit;
+            if (hit) {
+              return {
+                source: hit.source,
+                chunks: filterChunksBySettings(hit.chunks, this.settings.get().chunkFilter),
+              };
+            }
             const primary = this.adapter.getState().primary;
             const trackKey = getStableChunkTrackKey(primary?.track);
             const hydrateKey = `${location.pathname}|${trackKey}`;
@@ -697,6 +730,9 @@ class DisneyLanguagePlayerApp {
           onLookupWord: ({ word, cue, isInsideChunk }) =>
             this._lookupSingleWordMeaning({ word, cue, isInsideChunk }),
           onRemoveChunk: ({ cue, chunk }) => this._removeChunkFromCue({ cue, chunk }),
+          onClearChunkCacheItem: ({ cue, word, chunk }) =>
+            this._clearChunkCacheItem({ cue, word, chunk }),
+          onRestorePlayerFocus: () => this._focusVideoPlayer(),
           onHoverPause: () => {
             const wasPlaying = !this.clock.isPaused();
             if (wasPlaying) {
@@ -907,6 +943,33 @@ class DisneyLanguagePlayerApp {
     this._rafId = requestAnimationFrame(tick);
   }
 
+  _focusVideoPlayer() {
+    try {
+      const host = document.getElementById('dlp-shadow-host');
+      const shadowActive = host && host.shadowRoot ? host.shadowRoot.activeElement : null;
+      if (shadowActive && typeof shadowActive.blur === 'function') {
+        shadowActive.blur();
+      }
+      if (
+        document.activeElement &&
+        document.activeElement !== document.body &&
+        typeof document.activeElement.blur === 'function'
+      ) {
+        document.activeElement.blur();
+      }
+      const video = this.clock ? this.clock.getVideo() : null;
+      const focusTarget =
+        (video && typeof video.closest === 'function' && video.closest('[tabindex]')) ||
+        video ||
+        document.body;
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus({ preventScroll: true });
+      }
+    } catch {
+      // Ignore focus restriction errors
+    }
+  }
+
   handleHotkeyAction(action) {
     if (action === 'previous' || action === 'repeat' || action === 'next') {
       this.handleSeekAction(action);
@@ -914,6 +977,9 @@ class DisneyLanguagePlayerApp {
       this.handleToggleCurrentBookmark();
     } else if (action === 'toggleBookmarkFilter') {
       this.handleToggleBookmarkFilter();
+    } else if (action === 'toggleChunk') {
+      const next = !this.settings.get().chunkEnabled;
+      this.settings.update({ chunkEnabled: next });
     } else if (action === 'togglePrimaryHide') {
       this.handleToggleSubtitleHide('primary');
     } else if (action === 'toggleSecondaryHide') {
@@ -1048,6 +1114,12 @@ class DisneyLanguagePlayerApp {
       slot === 'primary'
         ? t('slotPrimary', null, 'Primary')
         : t('slotSecondary', null, 'Secondary');
+    if (slot === 'primary' && next && this.ui) {
+      if (typeof this.ui.dismissChunkHover === 'function') {
+        this.ui.dismissChunkHover({ resume: true });
+      }
+      this._focusVideoPlayer();
+    }
     if (this.ui && typeof this.ui.showToast === 'function') {
       this.ui.showToast(t('toastHideToggle', [label, next ? 'ON' : 'OFF'], 'Hide $1 subtitles $2'));
     }
@@ -1457,6 +1529,51 @@ class DisneyLanguagePlayerApp {
     return true;
   }
 
+  _clearChunkCacheItem({ cue, word = '', chunk = null } = {}) {
+    if (!cue || !cue.id) return false;
+    let clearedAnything = false;
+
+    if (chunk && (chunk.surface || chunk.baseForm)) {
+      if (this._removeChunkFromCue({ cue, chunk })) {
+        clearedAnything = true;
+      }
+    }
+
+    const wordsToClear = new Set();
+    const collectWords = (str) => {
+      const normFull = normalizeTokenWord(str);
+      if (normFull) wordsToClear.add(normFull);
+      for (const piece of String(str || '').split(/[^A-Za-z0-9'’-]+/)) {
+        const n = normalizeTokenWord(piece);
+        if (n) wordsToClear.add(n);
+      }
+    };
+    collectWords(word);
+    if (chunk) {
+      collectWords(chunk.surface);
+      collectWords(chunk.baseForm);
+    }
+
+    for (const norm of wordsToClear) {
+      const exactKey = `${cue.id}|${norm}`;
+      const wildKey = `*|${norm}`;
+      if (this._wordMeaningCache.delete(exactKey)) clearedAnything = true;
+      if (this._wordMeaningCache.delete(wildKey)) clearedAnything = true;
+      if (this._wordLookupFailedUntil.delete(exactKey)) clearedAnything = true;
+    }
+
+    if (this.ui && typeof this.ui.showToast === 'function') {
+      this.ui.showToast(
+        t(
+          'toastChunkItemCacheCleared',
+          null,
+          'Cleared chunk cache · Hold Alt(Option)+Hover to re-analyze'
+        )
+      );
+    }
+    return true;
+  }
+
   _removeChunkFromCue({ cue, chunk } = {}) {
     if (!cue || !cue.id || !chunk) return false;
     const existingEntry = this._chunkCache.get(cue.id);
@@ -1484,6 +1601,51 @@ class DisneyLanguagePlayerApp {
     const trackKey = getStableChunkTrackKey(primary?.track);
     saveEpisodeChunkCache(location.pathname, trackKey, this._chunkCache);
     this._pushStateToSidePanel();
+    return true;
+  }
+
+  _clearChunkCacheItem({ cue, word = '', chunk = null } = {}) {
+    if (!cue || !cue.id) return false;
+    let clearedAnything = false;
+
+    if (chunk && (chunk.surface || chunk.baseForm)) {
+      if (this._removeChunkFromCue({ cue, chunk })) {
+        clearedAnything = true;
+      }
+    }
+
+    const wordsToClear = new Set();
+    const collectWords = (str) => {
+      const normFull = normalizeTokenWord(str);
+      if (normFull) wordsToClear.add(normFull);
+      for (const piece of String(str || '').split(/[^A-Za-z0-9'’-]+/)) {
+        const n = normalizeTokenWord(piece);
+        if (n) wordsToClear.add(n);
+      }
+    };
+    collectWords(word);
+    if (chunk) {
+      collectWords(chunk.surface);
+      collectWords(chunk.baseForm);
+    }
+
+    for (const norm of wordsToClear) {
+      const exactKey = `${cue.id}|${norm}`;
+      const wildKey = `*|${norm}`;
+      if (this._wordMeaningCache.delete(exactKey)) clearedAnything = true;
+      if (this._wordMeaningCache.delete(wildKey)) clearedAnything = true;
+      if (this._wordLookupFailedUntil.delete(exactKey)) clearedAnything = true;
+    }
+
+    if (this.ui && typeof this.ui.showToast === 'function') {
+      this.ui.showToast(
+        t(
+          'toastChunkItemCacheCleared',
+          null,
+          'Cleared chunk cache · Hold Alt(Option)+Hover to re-analyze'
+        )
+      );
+    }
     return true;
   }
 
@@ -1702,6 +1864,7 @@ class DisneyLanguagePlayerApp {
       }
 
       // 1.5) Option A Rewatch Confirmation: wait until subtitles are ready + brief 400ms settle delay
+      let justResolvedPrompt = false;
       const prePromptPrimary = this.adapter.getState().primary;
       const prePromptCues = prePromptPrimary?.cues || cues;
       if (
@@ -1754,6 +1917,22 @@ class DisneyLanguagePlayerApp {
           }
         }
 
+        const resumeAfterPromptSafely = () => {
+          this._focusVideoPlayer();
+          if (!shouldResumeAfterPrompt) return;
+          this.clock.resume();
+          // Guard against delayed Hive pause snapshot landing right after modal close
+          setTimeout(() => {
+            if (
+              seq === this._chunkPipelineSeq &&
+              !this._chunkPromptActiveKey &&
+              this.clock.isPaused()
+            ) {
+              this.clock.resume();
+            }
+          }, 220);
+        };
+
         // Only mark episode as prompted once the user explicitly chooses (not if externally dismissed during load)
         if (
           choice?.action === 'continue' ||
@@ -1761,18 +1940,15 @@ class DisneyLanguagePlayerApp {
           choice?.action === 'reanalyze'
         ) {
           this._chunkPromptedKeys.add(hydrateKey);
+          justResolvedPrompt = true;
         }
 
         if (choice?.dontAskAgain) {
           this.settings.updateChunkApi({ promptOnCachedEpisode: false });
         }
         if (seq !== this._chunkPipelineSeq || !this.settings.get().chunkEnabled || !this.isEnabled()) {
-          if (
-            (choice?.action === 'continue' || choice?.action === 'cacheOnly') &&
-            shouldResumeAfterPrompt &&
-            this.clock.isPaused()
-          ) {
-            this.clock.resume();
+          if (choice?.action === 'continue' || choice?.action === 'cacheOnly') {
+            resumeAfterPromptSafely();
           }
           return;
         }
@@ -1788,27 +1964,21 @@ class DisneyLanguagePlayerApp {
           this._chunkConsecutive5xx = 0;
           this._chunkServerCooldownUntil = 0;
           if (this.ui && typeof this.ui.refreshChunks === 'function') {
-            this.ui.refreshChunks();
+            this.ui.refreshChunks({ force: true });
           }
           this._pushStateToSidePanel();
-          if (shouldResumeAfterPrompt && this.clock.isPaused()) {
-            this.clock.resume();
-          }
+          resumeAfterPromptSafely();
           forceGenerate = true;
           forceImmediate = true;
         } else if (choice?.action === 'continue') {
           this._chunkReadOnlyKeys.delete(hydrateKey);
           this._chunkContinueKeys.add(hydrateKey);
-          if (shouldResumeAfterPrompt && this.clock.isPaused()) {
-            this.clock.resume();
-          }
+          resumeAfterPromptSafely();
           forceGenerate = true;
         } else if (choice?.action === 'cacheOnly') {
           this._chunkContinueKeys.delete(hydrateKey);
           this._chunkReadOnlyKeys.add(hydrateKey);
-          if (shouldResumeAfterPrompt && this.clock.isPaused()) {
-            this.clock.resume();
-          }
+          resumeAfterPromptSafely();
           return;
         }
       }
@@ -1889,8 +2059,9 @@ class DisneyLanguagePlayerApp {
       let doneCount = 0;
 
       // 4) Urgent Priority Batch (only when current cue itself is uncached, e.g. cold start or fresh seek)
+      // Do NOT re-pause right after the user explicitly dismissed the rewatch prompt modal!
       if (plan.priorityBatch.length > 0) {
-        const wasPlaying = !this.clock.isPaused();
+        const wasPlaying = !justResolvedPrompt && !this.clock.isPaused();
         let resumedByGuard = false;
         let guardTimer = null;
 

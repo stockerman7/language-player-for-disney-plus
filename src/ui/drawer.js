@@ -154,7 +154,8 @@ function createChunkIconSvg() {
 }
 
 export class FloatingTrigger {
-  constructor({ root, onClick, onToggleChunk }) {
+  constructor({ root, onClick, onToggleChunk, onRestorePlayerFocus = null }) {
+    this._onRestorePlayerFocus = onRestorePlayerFocus;
     this._lastTriggerPos = '';
     this._lastSeenViewport = '';
     this._lockedViewport = '';
@@ -214,12 +215,23 @@ export class FloatingTrigger {
       this._syncOnceAndSchedule();
     });
 
+    // Prevent mouse click from leaving keyboard focus on Shadow DOM buttons (so Spacebar plays/pauses video)
+    const preventFocus = (e) => {
+      e.preventDefault();
+    };
+    this._trigger.addEventListener('mousedown', preventFocus);
+    this._chunkTrigger.addEventListener('mousedown', preventFocus);
+
     this._trigger.addEventListener('click', () => {
+      this._trigger.blur();
       if (onClick) onClick();
+      if (this._onRestorePlayerFocus) this._onRestorePlayerFocus();
     });
 
     this._chunkTrigger.addEventListener('click', () => {
+      this._chunkTrigger.blur();
       if (onToggleChunk) onToggleChunk(!this._chunkEnabled);
+      if (this._onRestorePlayerFocus) this._onRestorePlayerFocus();
     });
 
     this._onUserActivity = () => {

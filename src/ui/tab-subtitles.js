@@ -294,6 +294,7 @@ export class SubtitlesTab {
     onResetSync,
     onRunAiSync,
     onToggleSecondaryInList,
+    onChangeListTextSize,
     onToggleStar,
     onClearAllStars,
     onToggleBookmarkFilter,
@@ -304,9 +305,11 @@ export class SubtitlesTab {
     this._onResetSync = onResetSync;
     this._onRunAiSync = onRunAiSync;
     this._onToggleSecondaryInList = onToggleSecondaryInList;
+    this._onChangeListTextSize = onChangeListTextSize;
     this._onToggleStar = onToggleStar;
     this._onClearAllStars = onClearAllStars;
     this._onToggleBookmarkFilter = onToggleBookmarkFilter;
+    this._listTextSize = 2;
 
     this._cuesSignature = '';
     this._lastGeneration = -1;
@@ -494,7 +497,32 @@ export class SubtitlesTab {
       }
     });
 
-    rightControls.append(this._aiDeltaBtn, this._findToggleBtn, this._starFilterBtn);
+    // Compact 3-step subtitle list text size slider (1: small, 2: default, 3: large)
+    this._sizeWrap = document.createElement('label');
+    this._sizeWrap.className = 'dlp-list-size-wrap';
+    const sizeIcon = document.createElement('span');
+    sizeIcon.className = 'dlp-list-size-icon';
+    sizeIcon.textContent = 'Aa';
+    sizeIcon.setAttribute('aria-hidden', 'true');
+
+    this._sizeRange = document.createElement('input');
+    this._sizeRange.type = 'range';
+    this._sizeRange.className = 'dlp-list-size-range';
+    this._sizeRange.min = '1';
+    this._sizeRange.max = '3';
+    this._sizeRange.step = '1';
+    this._sizeRange.value = '2';
+    this._sizeRange.setAttribute('aria-label', t('subListSizeAria', undefined, 'Subtitle list text size'));
+    this._sizeRange.addEventListener('input', () => {
+      const nextSize = Math.min(3, Math.max(1, Math.round(Number(this._sizeRange.value) || 2)));
+      this._applyListTextSize(nextSize);
+      if (this._onChangeListTextSize) {
+        this._onChangeListTextSize(nextSize);
+      }
+    });
+    this._sizeWrap.append(sizeIcon, this._sizeRange);
+
+    rightControls.append(this._sizeWrap, this._aiDeltaBtn, this._findToggleBtn, this._starFilterBtn);
     topRow.append(this._statusBadge, rightControls);
 
     // Secondary inline toggle row (shown only when secondary track is active)
@@ -533,8 +561,9 @@ export class SubtitlesTab {
     this._scrollEl.addEventListener('pointerdown', markManualScroll, { passive: true });
 
     this._listEl = document.createElement('div');
-    this._listEl.className = 'dlp-cue-list';
+    this._listEl.className = 'dlp-cue-list dlp-list-size-2';
     this._scrollEl.appendChild(this._listEl);
+    this._applyListTextSize(2);
 
     // Body wrapper keeps scroll list fixed in place while find bar floats over the top
     const bodyWrap = document.createElement('div');
@@ -546,6 +575,31 @@ export class SubtitlesTab {
 
   isFindOpen() {
     return this._findOpen;
+  }
+
+  _applyListTextSize(level) {
+    const clamped = Math.min(3, Math.max(1, Math.round(Number(level) || 2)));
+    this._listTextSize = clamped;
+    if (this._sizeRange && String(this._sizeRange.value) !== String(clamped)) {
+      this._sizeRange.value = String(clamped);
+    }
+    if (this._listEl) {
+      this._listEl.classList.toggle('dlp-list-size-1', clamped === 1);
+      this._listEl.classList.toggle('dlp-list-size-2', clamped === 2);
+      this._listEl.classList.toggle('dlp-list-size-3', clamped === 3);
+    }
+    if (this._sizeWrap) {
+      const sizeLabels = {
+        1: t('subListSizeSmall', undefined, 'Small'),
+        2: t('subListSizeDefault', undefined, 'Default'),
+        3: t('subListSizeLarge', undefined, 'Large'),
+      };
+      this._sizeWrap.title = t(
+        'subListSizeTitle',
+        [sizeLabels[clamped] || sizeLabels[2]],
+        'Subtitle list text size: $1'
+      );
+    }
   }
 
   openFind() {
@@ -790,6 +844,8 @@ export class SubtitlesTab {
     const aiSyncEnabled = Boolean(settings?.aiSync?.enabled);
     const aiSyncState = adapterState.aiSync || {};
     this._showSecondary = Boolean(settings.showSecondaryInList);
+    const nextListSize = Math.min(3, Math.max(1, Math.round(Number(settings?.listTextSize) || 2)));
+    this._applyListTextSize(nextListSize);
 
     const nextChunkEnabled = Boolean(settings?.chunkEnabled);
     const chunkHighlightsChanged =

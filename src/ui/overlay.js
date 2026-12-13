@@ -3,7 +3,7 @@
 // and Chunk Mode interactive tokenization (250ms Dwell hover popup + left-click 1-shot replay).
 
 import { SHADOW_MAP, WEIGHT_MAP } from '../storage/settings.js';
-import { mapChunksToTokens, tokenizeSubtitleText } from '../core/chunk-engine.js';
+import { filterChunksBySettings, mapChunksToTokens, tokenizeSubtitleText } from '../core/chunk-engine.js';
 import { t } from '../core/i18n.js';
 import { extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
 import { ChunkHoverPopup } from './chunk-popup.js';
@@ -81,6 +81,7 @@ export class SubtitleOverlay {
     getCachedWordMeaning = null,
     onLookupWord = null,
     onRemoveChunk = null,
+    onClearChunkCacheItem = null,
     onHoverPause = null,
     onHoverResume = null,
     onSearchLookup = null,
@@ -91,6 +92,7 @@ export class SubtitleOverlay {
     this._getCachedWordMeaning = getCachedWordMeaning;
     this._onLookupWord = onLookupWord;
     this._onRemoveChunk = onRemoveChunk;
+    this._onClearChunkCacheItem = onClearChunkCacheItem;
     this._onHoverPause = onHoverPause;
     this._onHoverResume = onHoverResume;
     this._onSearchLookup = onSearchLookup;
@@ -201,6 +203,11 @@ export class SubtitleOverlay {
         return;
       }
       this._lastHoveredTokenEl = target;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        if (this._clearHoveredCacheFromTokenEl(target)) {
+          return;
+        }
+      }
       if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
         if (this._removeHoveredChunkFromTokenEl(target)) {
           return;
@@ -210,13 +217,19 @@ export class SubtitleOverlay {
     });
 
     // Pressing Alt/Option while hovering ANY word peeks & promotes that word as a chunk;
-    // pressing Shift while hovering an existing chunk immediately removes it.
+    // pressing Shift while hovering an existing chunk immediately removes it;
+    // pressing Control while hovering clears that word/chunk's cache for fresh Alt+Hover re-analysis.
     this._onAltKeyDown = (e) => {
       if (e.repeat) return;
       if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
         return;
       }
       if (!textEl.contains(this._lastHoveredTokenEl)) return;
+
+      if (e.key === 'Control' && !e.altKey && !e.metaKey && !e.shiftKey) {
+        this._clearHoveredCacheFromTokenEl(this._lastHoveredTokenEl);
+        return;
+      }
 
       if (e.key === 'Shift' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         this._removeHoveredChunkFromTokenEl(this._lastHoveredTokenEl);
@@ -376,6 +389,50 @@ export class SubtitleOverlay {
       chunk: { surface: chunk.surface, baseForm: chunk.baseForm },
     });
     if (!removed) return false;
+
+    this._wordLookupSeq += 1;
+    this._clearDwellTimer();
+    this._pendingTargetKey = '';
+    this._activeHoverKey = '';
+    this._clearActiveHighlights();
+    this._popup.hide();
+    this.refreshChunks({ force: true });
+
+    if (
+      this._pointerOverPrimaryZone &&
+      Number.isFinite(tokIdx) &&
+      tokIdx >= 0 &&
+      this._renderedTokenEls[tokIdx]
+    ) {
+      this._lastHoveredTokenEl = this._renderedTokenEls[tokIdx];
+    }
+    return true;
+  }
+
+  _clearHoveredCacheFromTokenEl(tokenEl) {
+    if (!tokenEl || !this._onClearChunkCacheItem) return false;
+    const tokIdx = Number(tokenEl.dataset.tokenIdx);
+    const chunkIdx = Number(tokenEl.dataset.chunkIdx);
+    const cue = this._activeCues.primary;
+    if (!cue) return false;
+
+    const tok =
+      Number.isFinite(tokIdx) && tokIdx >= 0 && tokIdx < this._renderedTokens.length
+        ? this._renderedTokens[tokIdx]
+        : null;
+    const chunk =
+      Number.isFinite(chunkIdx) && chunkIdx >= 0 && chunkIdx < this._matchedChunks.length
+        ? this._matchedChunks[chunkIdx]
+        : null;
+
+    if (!chunk && (!tok || tok.type !== 'word')) return false;
+
+    const cleared = this._onClearChunkCacheItem({
+      cue,
+      word: tok && tok.type === 'word' ? tok.text : '',
+      chunk: chunk ? { surface: chunk.surface, baseForm: chunk.baseForm } : null,
+    });
+    if (!cleared) return false;
 
     this._wordLookupSeq += 1;
     this._clearDwellTimer();
@@ -799,7 +856,10 @@ export class SubtitleOverlay {
     const chunks =
       cached && Array.isArray(cached.chunks)
         ? cached.chunks
-        : extractFallbackChunksForText(formatted);
+        : filterChunksBySettings(
+            extractFallbackChunksForText(formatted),
+            this._settings?.chunkFilter
+          );
 
     const chunkKey = chunks.map((c) => `${c.surface}:${c.baseForm || ''}`).join('\x1f');
     const sig = `${cue.id || ''}|${formatted}|${cached?.source || 'fb'}|${chunkKey}`;
@@ -829,8 +889,19 @@ export class SubtitleOverlay {
         frag.appendChild(span);
       } else if (tok.chunkIndex >= 0 || tok.type === 'word') {
         const span = document.createElement('span');
-        span.className =
-          tok.chunkIndex >= 0 ? 'dlp-sub-token is-chunk-member' : 'dlp-sub-token';
+        const classes = ['dlp-sub-token'];
+        if (tok.chunkIndex >= 0) {
+          classes.push('is-chunk-member');
+          const samePrev =
+            i > 0 && tokens[i - 1].chunkIndex === tok.chunkIndex && tokens[i - 1].type !== 'newline';
+          const sameNext =
+            i + 1 < tokens.length &&
+            tokens[i + 1].chunkIndex === tok.chunkIndex &&
+            tokens[i + 1].type !== 'newline';
+          if (samePrev) classes.push('is-chunk-join-left');
+          if (sameNext) classes.push('is-chunk-join-right');
+        }
+        span.className = classes.join(' ');
         span.dataset.tokenIdx = String(i);
         if (tok.chunkIndex >= 0) {
           span.dataset.chunkIdx = String(tok.chunkIndex);
@@ -866,6 +937,11 @@ export class SubtitleOverlay {
       layer.el.classList.remove('is-chunk-interactive');
       if (slot === 'primary') {
         this._renderedPrimarySignature = '';
+        if (this._hoverSessionActive || this._popup.isVisible() || this._pointerOverPrimaryZone) {
+          this._pointerOverPrimaryZone = false;
+          this._lastHoveredTokenEl = null;
+          this.dismissHover({ resume: true });
+        }
       }
       return;
     }

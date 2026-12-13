@@ -238,6 +238,7 @@ export function extractFallbackChunksForText(text) {
       results.push({
         surface: m[0],
         baseForm: entry.baseForm,
+        category: 'idiom_phrasal',
         meaningEn: entry.meaningEn,
         subChunks: Array.isArray(entry.subChunks) ? entry.subChunks.slice(0, 2) : [],
         source: 'fallback',

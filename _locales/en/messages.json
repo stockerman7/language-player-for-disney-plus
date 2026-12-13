@@ -282,7 +282,7 @@
     "message": "No primary subtitles detected yet.\nSubtitles will load automatically once playback starts."
   },
   "subEmptyBookmarks": {
-    "message": "No bookmarked subtitles yet.\nClick the ☆ icon on any line to save it."
+    "message": "No bookmarked subtitles yet.\nClick the ☆ icon on any line to save it.\nOption(Alt)+Click the top ★ button to clear all."
   },
   "noticeChunkPriority": {
     "message": "Analyzing current chunks…"
@@ -585,7 +585,7 @@
     "message": "Hover tips: "
   },
   "apiChunkTipHoverBody": {
-    "message": "Hover underlined chunks (phrasal verbs, idioms, cultural icons) for instant definitions. Hold Alt(Option)+Hover to look up & add any word as a chunk, or Shift+Hover to remove an unwanted chunk."
+    "message": "Hover underlined chunks for instant definitions. Hold Alt(Option)+Hover to analyze & add words/phrases, Shift+Hover to remove a chunk, or Ctrl+Hover to clear a word/chunk's cache for fresh Alt(Option)+Hover re-analysis."
   },
   "apiChunkTipFallbackTitle": {
     "message": "Independent & offline fallback: "
@@ -722,7 +722,7 @@
     "message": "Saved Chunk Cache Found"
   },
   "chunkPromptBody": {
-    "message": "Found cached AI chunks for this episode ($1 / $2).\nHow would you like to proceed?"
+    "message": "Found cached AI chunks for this episode ($1 / $2). How would you like to proceed?"
   },
   "chunkPromptContinue": {
     "message": "Continue Chunk Analysis"
@@ -958,5 +958,74 @@
   },
   "errChunkBatchGeneric": {
     "message": "Chunk batch error: $1"
+  },
+  "apiChunkFilterCardTitle": {
+    "message": "Chunk Display Filter"
+  },
+  "apiChunkFilterPresetAll": {
+    "message": "All"
+  },
+  "apiChunkFilterPresetImmersion": {
+    "message": "Immersion"
+  },
+  "apiChunkFilterPresetMinimal": {
+    "message": "Core Only"
+  },
+  "apiChunkFilterPresetCustom": {
+    "message": "Custom"
+  },
+  "apiChunkFilterDetailToggle": {
+    "message": "Filter Categories"
+  },
+  "apiChunkFilterCatIdiomTitle": {
+    "message": "Phrasal Verbs · Idioms · Collocations"
+  },
+  "apiChunkFilterCatIdiomDesc": {
+    "message": "e.g. put up with, worth a shot, make sense"
+  },
+  "apiChunkFilterCatSpokenTitle": {
+    "message": "Spoken Expressions · Exclamations"
+  },
+  "apiChunkFilterCatSpokenDesc": {
+    "message": "e.g. What the hell, Fair enough, Beats me"
+  },
+  "apiChunkFilterCatCulturalTitle": {
+    "message": "Famous People · Cultural Icons"
+  },
+  "apiChunkFilterCatCulturalDesc": {
+    "message": "e.g. Albert Einstein, Shakespeare, Taylor Swift"
+  },
+  "apiChunkFilterCatVocabTitle": {
+    "message": "Uncommon Objects · B2+/C1 Vocab"
+  },
+  "apiChunkFilterCatVocabDesc": {
+    "message": "e.g. grenade, splintery, chandelier"
+  },
+  "apiChunkFilterHint": {
+    "message": "Filter changes apply instantly with 0 API calls. Chunks added via Alt(Option)+Hover are always shown."
+  },
+  "hkGroupChunk": {
+    "message": "AI Chunk"
+  },
+  "hkToggleChunk": {
+    "message": "AI Chunk Mode On/Off"
+  },
+  "toastChunkItemCacheCleared": {
+    "message": "Cleared chunk cache · Hold Alt(Option)+Hover to re-analyze"
+  },
+  "subListSizeAria": {
+    "message": "Subtitle list text size"
+  },
+  "subListSizeTitle": {
+    "message": "Subtitle list text size: $1"
+  },
+  "subListSizeSmall": {
+    "message": "Small"
+  },
+  "subListSizeDefault": {
+    "message": "Default"
+  },
+  "subListSizeLarge": {
+    "message": "Large"
   }
 }

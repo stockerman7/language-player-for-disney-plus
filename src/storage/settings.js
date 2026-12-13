@@ -27,6 +27,7 @@ export const DEFAULT_HOTKEYS = {
   next: { code: 'Period', enabled: true },
   toggleBookmark: { code: 'KeyB', enabled: true },
   toggleBookmarkFilter: { code: 'KeyV', enabled: true },
+  toggleChunk: { code: 'KeyC', enabled: true },
   togglePrimaryHide: { code: 'Semicolon', enabled: true },
   toggleSecondaryHide: { code: 'Quote', enabled: true },
   moveSubtitlesUp: { code: 'KeyO', enabled: true },
@@ -146,11 +147,48 @@ export const DEFAULT_CHUNK_API = {
   searchTabMode: 'reuse', // 'reuse' | 'new'
 };
 
+export const CHUNK_CATEGORY_KEYS = [
+  'idiom_phrasal',
+  'spoken_expr',
+  'cultural_icon',
+  'advanced_vocab',
+];
+
+export const CHUNK_FILTER_PRESETS = {
+  all: {
+    idiom_phrasal: true,
+    spoken_expr: true,
+    cultural_icon: true,
+    advanced_vocab: true,
+  },
+  immersion: {
+    idiom_phrasal: true,
+    spoken_expr: true,
+    cultural_icon: true,
+    advanced_vocab: false,
+  },
+  minimal: {
+    idiom_phrasal: true,
+    spoken_expr: false,
+    cultural_icon: false,
+    advanced_vocab: false,
+  },
+};
+
+export const DEFAULT_CHUNK_FILTER = {
+  preset: 'immersion',
+  categories: { ...CHUNK_FILTER_PRESETS.immersion },
+};
+
 export const DEFAULT_SETTINGS = {
   enabled: true,
   chunkEnabled: false,
   aiSync: { ...DEFAULT_AI_SYNC },
   chunkApi: { ...DEFAULT_CHUNK_API },
+  chunkFilter: {
+    preset: DEFAULT_CHUNK_FILTER.preset,
+    categories: { ...DEFAULT_CHUNK_FILTER.categories },
+  },
   primary: {
     hidden: false,
     language: '', // '' = auto (English preferred, else first non-forced track)
@@ -174,12 +212,14 @@ export const DEFAULT_SETTINGS = {
     lineWrap: 'multi',
   },
   showSecondaryInList: true,
+  listTextSize: 2, // 1 = small, 2 = default, 3 = large
   hotkeys: {
     previous: { ...DEFAULT_HOTKEYS.previous },
     repeat: { ...DEFAULT_HOTKEYS.repeat },
     next: { ...DEFAULT_HOTKEYS.next },
     toggleBookmark: { ...DEFAULT_HOTKEYS.toggleBookmark },
     toggleBookmarkFilter: { ...DEFAULT_HOTKEYS.toggleBookmarkFilter },
+    toggleChunk: { ...DEFAULT_HOTKEYS.toggleChunk },
     togglePrimaryHide: { ...DEFAULT_HOTKEYS.togglePrimaryHide },
     toggleSecondaryHide: { ...DEFAULT_HOTKEYS.toggleSecondaryHide },
     moveSubtitlesUp: { ...DEFAULT_HOTKEYS.moveSubtitlesUp },
@@ -318,6 +358,42 @@ function sanitizeChunkApi(raw) {
   };
 }
 
+export function resolveChunkFilterPreset(categories) {
+  const cats = categories && typeof categories === 'object' ? categories : {};
+  for (const [name, presetCats] of Object.entries(CHUNK_FILTER_PRESETS)) {
+    if (CHUNK_CATEGORY_KEYS.every((k) => Boolean(cats[k]) === Boolean(presetCats[k]))) {
+      return name;
+    }
+  }
+  return 'custom';
+}
+
+function sanitizeChunkFilter(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const hasExplicitCategories = Boolean(src.categories && typeof src.categories === 'object');
+  const namedPreset =
+    typeof src.preset === 'string' && Object.prototype.hasOwnProperty.call(CHUNK_FILTER_PRESETS, src.preset)
+      ? src.preset
+      : null;
+
+  const baseCats =
+    !hasExplicitCategories && namedPreset
+      ? CHUNK_FILTER_PRESETS[namedPreset]
+      : DEFAULT_CHUNK_FILTER.categories;
+
+  const categories = {};
+  for (const key of CHUNK_CATEGORY_KEYS) {
+    categories[key] =
+      hasExplicitCategories && typeof src.categories[key] === 'boolean'
+        ? src.categories[key]
+        : Boolean(baseCats[key]);
+  }
+  return {
+    preset: resolveChunkFilterPreset(categories),
+    categories,
+  };
+}
+
 export function sanitizeSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const hk = src.hotkeys && typeof src.hotkeys === 'object' ? src.hotkeys : {};
@@ -331,12 +407,14 @@ export function sanitizeSettings(raw) {
       typeof src.chunkEnabled === 'boolean' ? src.chunkEnabled : DEFAULT_SETTINGS.chunkEnabled,
     aiSync: sanitizeAiSync(src.aiSync),
     chunkApi: sanitizeChunkApi(src.chunkApi),
+    chunkFilter: sanitizeChunkFilter(src.chunkFilter),
     primary: sanitizeTrackSettings(src.primary, DEFAULT_SETTINGS.primary),
     secondary: sanitizeTrackSettings(src.secondary, DEFAULT_SETTINGS.secondary),
     showSecondaryInList:
       typeof src.showSecondaryInList === 'boolean'
         ? src.showSecondaryInList
         : DEFAULT_SETTINGS.showSecondaryInList,
+    listTextSize: Math.round(clamp(src.listTextSize, 1, 3, DEFAULT_SETTINGS.listTextSize)),
     hotkeys,
   };
 }
@@ -435,6 +513,35 @@ export class SettingsStore {
         ...this._state.chunkApi,
         ...patch,
       },
+    });
+    this._notify();
+    await this._persist();
+    return this._state;
+  }
+
+  async updateChunkFilter(patch) {
+    const p = patch && typeof patch === 'object' ? patch : {};
+    let nextFilter;
+    if (
+      typeof p.preset === 'string' &&
+      Object.prototype.hasOwnProperty.call(CHUNK_FILTER_PRESETS, p.preset) &&
+      !p.categories
+    ) {
+      nextFilter = {
+        preset: p.preset,
+        categories: { ...CHUNK_FILTER_PRESETS[p.preset] },
+      };
+    } else {
+      nextFilter = {
+        categories: {
+          ...this._state.chunkFilter.categories,
+          ...(p.categories && typeof p.categories === 'object' ? p.categories : {}),
+        },
+      };
+    }
+    this._state = sanitizeSettings({
+      ...this._state,
+      chunkFilter: nextFilter,
     });
     this._notify();
     await this._persist();
