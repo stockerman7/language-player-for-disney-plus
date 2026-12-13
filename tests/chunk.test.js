@@ -619,6 +619,58 @@ test('SubtitlesTab notice stack renders sequentially and dismisses last remainin
     await new Promise((r) => setTimeout(r, 60));
     assert.equal(tab._noticeStackEl.classList.contains('is-visible'), false);
     assert.equal(tab._noticeStackEl.children.length, 0);
+
+    // Secondary list display option renders inside notice stack below toolbar divider until dismissed via ×
+    let toggledSecondaryTo = null;
+    const tabWithSec = new SubtitlesTab({
+      onToggleSecondaryInList: (next) => {
+        toggledSecondaryTo = next;
+      },
+    });
+    const secArgs = {
+      ...baseArgs,
+      chunkProgress: { status: 'idle', done: 0, total: 0, runId: 0, notice: null },
+      adapterState: {
+        ...baseArgs.adapterState,
+        secondary: {
+          track: { id: 'ko-1', language: 'ko', label: '한국어' },
+          status: 'ready',
+          cues: [{ id: 's1', start: 1, end: 2, text: '안녕' }],
+        },
+      },
+      settings: { ...baseArgs.settings, showSecondaryInList: true },
+    };
+
+    tabWithSec.sync(secArgs);
+    assert.equal(tabWithSec._noticeStackEl.classList.contains('is-visible'), true);
+    assert.equal(tabWithSec._noticeStackEl.children.length, 1);
+
+    const secRight = tabWithSec._noticeStackEl.children[0].children[1];
+    const toggleBtn = secRight.children[0];
+    const secDismissBtn = secRight.children[1];
+    assert.equal(toggleBtn.className, 'dlp-mini-toggle is-on');
+
+    toggleBtn.click();
+    assert.equal(toggledSecondaryTo, false);
+
+    // Updating showSecondaryInList keeps the bar open and updates button state
+    tabWithSec.sync({ ...secArgs, settings: { ...secArgs.settings, showSecondaryInList: false } });
+    assert.equal(tabWithSec._noticeStackEl.children.length, 1);
+    assert.equal(tabWithSec._noticeStackEl.children[0].children[1].children[0].className, 'dlp-mini-toggle');
+
+    // Clicking × hides it until secondary track is turned off & back on
+    secDismissBtn.click();
+    assert.equal(tabWithSec._noticeStackEl.classList.contains('is-visible'), false);
+    assert.equal(tabWithSec._noticeStackEl.children.length, 0);
+
+    // Turning secondary off then back on re-shows the bar cleanly
+    tabWithSec.sync({
+      ...secArgs,
+      adapterState: { ...secArgs.adapterState, secondary: { track: null, status: 'idle', cues: [] } },
+    });
+    tabWithSec.sync(secArgs);
+    assert.equal(tabWithSec._noticeStackEl.classList.contains('is-visible'), true);
+    assert.equal(tabWithSec._noticeStackEl.children.length, 1);
   } finally {
     globalThis.document = prevDocument;
   }

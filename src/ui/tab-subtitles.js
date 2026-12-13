@@ -525,23 +525,7 @@ export class SubtitlesTab {
     rightControls.append(this._sizeWrap, this._aiDeltaBtn, this._findToggleBtn, this._starFilterBtn);
     topRow.append(this._statusBadge, rightControls);
 
-    // Secondary inline toggle row (shown only when secondary track is active)
-    this._secRow = document.createElement('div');
-    this._secRow.className = 'dlp-sub-toolbar-row';
-    this._secRow.style.display = 'none';
-    const secLabel = document.createElement('span');
-    secLabel.className = 'dlp-field-label';
-    secLabel.textContent = t('subListOptions', undefined, 'List options');
-    this._secToggleBtn = document.createElement('button');
-    this._secToggleBtn.type = 'button';
-    this._secToggleBtn.className = 'dlp-mini-toggle is-on';
-    this._secToggleBtn.textContent = t('subShowSecondary', undefined, 'Show secondary');
-    this._secToggleBtn.addEventListener('click', () => {
-      this._onToggleSecondaryInList(!this._showSecondary);
-    });
-    this._secRow.append(secLabel, this._secToggleBtn);
-
-    toolbar.append(topRow, this._secRow);
+    toolbar.append(topRow);
 
     // Unified sequential notification/status stack directly below the toolbar divider
     // Houses active progress (Chunk / AI Sync) + dismissible alerts, warnings, errors & manual sync notices
@@ -940,10 +924,8 @@ export class SubtitlesTab {
     };
     this._renderNoticeStack(this._lastSyncSnapshot);
 
-    // Secondary inline toggle visibility
+    // Secondary inline toggle is rendered as a persistent dismissible bar inside _noticeStackEl
     const hasSecondary = Boolean(secondary && secondary.track && secondary.cues.length > 0);
-    this._secRow.style.display = hasSecondary ? 'flex' : 'none';
-    this._secToggleBtn.classList.toggle('is-on', this._showSecondary);
 
     const pCues = primary?.cues || [];
     const sCues = hasSecondary && this._showSecondary ? secondary.cues : [];
@@ -1296,6 +1278,7 @@ export class SubtitlesTab {
 
   _renderNoticeStack({
     settings,
+    adapterState,
     chunkProgress,
     manualOffset,
     aiSyncEnabled,
@@ -1383,6 +1366,31 @@ export class SubtitlesTab {
       });
     }
 
+    // 6. Secondary subtitle inline display option (stays visible below toolbar divider until user clicks ×)
+    const secondary = adapterState?.secondary;
+    const hasSecondary = Boolean(
+      secondary && secondary.track && Array.isArray(secondary.cues) && secondary.cues.length > 0
+    );
+    if (hasSecondary) {
+      const secSig = `sec:${secondary.track.language || secondary.track.label || 'active'}`;
+      candidates.push({
+        key: 'secondary-list-option',
+        signature: secSig,
+        level: 'option',
+        dotCls: this._showSecondary ? 'is-ok' : '',
+        text: t('subListOptions', undefined, 'List options'),
+        toggleAction: {
+          label: t('subShowSecondary', undefined, 'Show secondary'),
+          active: this._showSecondary,
+          onClick: () => {
+            if (this._onToggleSecondaryInList) {
+              this._onToggleSecondaryInList(!this._showSecondary);
+            }
+          },
+        },
+      });
+    }
+
     // Clean up resolved notices from order/dismissal/timer maps so future runs re-appear cleanly
     const activeKeys = new Set(candidates.map((c) => c.key));
     for (const k of Array.from(this._noticeOrder.keys())) {
@@ -1434,7 +1442,9 @@ export class SubtitlesTab {
     const renderSig = visibleItems
       .map(
         (i) =>
-          `${i.key}|${i.signature}|${i.text}|${i.progress ? `${i.progress.done}/${i.progress.total}` : ''}`
+          `${i.key}|${i.signature}|${i.text}|${i.progress ? `${i.progress.done}/${i.progress.total}` : ''}|${
+            i.toggleAction ? (i.toggleAction.active ? '1' : '0') : ''
+          }`
       )
       .join(';;');
 
@@ -1483,6 +1493,16 @@ export class SubtitlesTab {
         count.className = 'dlp-chunk-progress-count';
         count.textContent = `${item.progress.done}/${item.progress.total}`;
         right.append(track, count);
+      }
+
+      if (item.toggleAction) {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = item.toggleAction.active ? 'dlp-mini-toggle is-on' : 'dlp-mini-toggle';
+        toggleBtn.setAttribute('aria-pressed', String(Boolean(item.toggleAction.active)));
+        toggleBtn.textContent = item.toggleAction.label;
+        toggleBtn.addEventListener('click', item.toggleAction.onClick);
+        right.appendChild(toggleBtn);
       }
 
       if (item.action) {

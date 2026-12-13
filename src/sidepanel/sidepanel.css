@@ -745,6 +745,11 @@ html, body {
   background: var(--accent-soft);
 }
 
+.dlp-notice-row .dlp-mini-toggle {
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
 .dlp-cue-list {
   padding: 14px 6px 24px 12px;
   display: flex;
