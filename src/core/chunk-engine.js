@@ -948,6 +948,32 @@ export function buildGoogleSearchUrl(term, mode = 'means') {
 }
 
 /**
+ * Transparently migrate any legacy chunk cache entries that were saved under
+ * shifted (AI-sync / manual-sync) `cue.legacyId` keys onto the permanent
+ * sync-invariant `cue.id` key so pre-existing synced caches are never lost.
+ * Returns the number of migrated entries.
+ */
+export function reconcileShiftedChunkCache(cues, chunkCache) {
+  if (!Array.isArray(cues) || cues.length === 0 || !(chunkCache instanceof Map) || chunkCache.size === 0) {
+    return 0;
+  }
+  let migrated = 0;
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    if (!cue || !cue.id || !cue.legacyId || cue.legacyId === cue.id) continue;
+    if (!chunkCache.has(cue.legacyId)) continue;
+    const legacyEntry = chunkCache.get(cue.legacyId);
+    const existing = chunkCache.get(cue.id);
+    if (!existing || (existing.source !== 'ai' && legacyEntry?.source === 'ai')) {
+      chunkCache.set(cue.id, legacyEntry);
+      migrated += 1;
+    }
+    chunkCache.delete(cue.legacyId);
+  }
+  return migrated;
+}
+
+/**
  * Compute AI vs local-fallback source breakdown across the current primary cues.
  * Percentages reflect the AI / Local share of analyzed cues (summing to 100% when analyzedCount > 0).
  */

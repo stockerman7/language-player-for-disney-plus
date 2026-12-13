@@ -16,6 +16,7 @@ import {
   parseWordLookupResponse,
   planSlidingWindowBatch,
   promoteWordLookupToCueChunks,
+  reconcileShiftedChunkCache,
   removeChunkFromCueChunks,
   sanitizeChunkSurface,
   stripNonDialogueNoise,
@@ -25,6 +26,7 @@ import {
   buildFallbackChunkMap,
   extractFallbackChunksForText,
 } from '../src/core/chunk-fallback-dict.js';
+import { normalizeCues } from '../src/core/subtitles.js';
 import {
   CHUNK_CACHE_SCHEMA_VERSION,
   CHUNK_CACHE_STORAGE_KEY,
@@ -1128,4 +1130,162 @@ test('comma-list non-merging, inflected compound promotion, separable phrasal pr
   assert.equal(s.listTextSize, 3);
   assert.equal(sanitizeSettings({}).listTextSize, 2);
   assert.equal(sanitizeSettings({ listTextSize: 0 }).listTextSize, 1);
+});
+
+test('cue.id remains sync-invariant across AI/manual sync shifts and reconciles legacy shifted chunk caches', () => {
+  const baseCues = normalizeCues([
+    { start: 10.0, end: 12.5, baseStart: 10.0, baseEnd: 12.5, text: 'I got kicked off.' },
+    { start: 15.0, end: 17.0, baseStart: 15.0, baseEnd: 17.0, text: 'Fair enough.' },
+  ]);
+  const aiSyncedCues = normalizeCues([
+    { start: 9.65, end: 12.15, baseStart: 10.0, baseEnd: 12.5, text: 'I got kicked off.' },
+    { start: 14.65, end: 16.65, baseStart: 15.0, baseEnd: 17.0, text: 'Fair enough.' },
+  ]);
+
+  // 1) Canonical cue.id is identical before and after AI Sync / manual sync shift
+  assert.equal(aiSyncedCues[0].id, baseCues[0].id);
+  assert.equal(aiSyncedCues[1].id, baseCues[1].id);
+  assert.ok(aiSyncedCues[0].legacyId && aiSyncedCues[0].legacyId !== aiSyncedCues[0].id);
+  assert.equal(baseCues[0].legacyId, undefined);
+
+  // 2) Legacy cache saved previously under shifted IDs migrates cleanly onto canonical cue.id
+  const legacyChunkEntry = {
+    source: 'ai',
+    chunks: [{ surface: 'got kicked off', baseForm: 'get kicked off', category: 'idiom_phrasal', meaningEn: 'forced to leave', subChunks: [], source: 'ai' }],
+  };
+  const cache = new Map([[aiSyncedCues[0].legacyId, legacyChunkEntry]]);
+  const migrated = reconcileShiftedChunkCache(aiSyncedCues, cache);
+
+  assert.equal(migrated, 1);
+  assert.equal(cache.has(aiSyncedCues[0].legacyId), false);
+  assert.deepEqual(cache.get(baseCues[0].id), legacyChunkEntry);
+});
+
+test('SubtitlesTab applies chunk underlines immediately when a fresh chunkHighlights object arrives', async () => {
+  const makeEl = (tag) => {
+    const classes = new Set();
+    const listeners = new Map();
+    return {
+      tagName: String(tag || 'div').toUpperCase(),
+      className: '',
+      children: [],
+      style: {},
+      dataset: {},
+      _text: '',
+      get textContent() {
+        return this._text;
+      },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        if (this._text === '') this.children = [];
+      },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+        contains: (c) => classes.has(c),
+      },
+      setAttribute() {},
+      appendChild(child) {
+        if (child && child._isFrag) this.children.push(...child.children);
+        else if (child) this.children.push(child);
+        return child;
+      },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
+      addEventListener(ev, fn) {
+        listeners.set(ev, fn);
+      },
+    };
+  };
+
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => makeEl(tag),
+    createElementNS: (_ns, tag) => makeEl(tag),
+    createTextNode: (t) => ({ textContent: String(t) }),
+    createDocumentFragment: () => ({
+      _isFrag: true,
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+      },
+    }),
+  };
+
+  try {
+    const { SubtitlesTab } = await import('../src/ui/tab-subtitles.js');
+    const tab = new SubtitlesTab({});
+    const cues = normalizeCues([
+      { start: 10.0, end: 12.5, baseStart: 10.0, baseEnd: 12.5, text: 'I got kicked off.' },
+    ]);
+    const adapterState = {
+      generation: 1,
+      manualSyncOffset: 0,
+      aiSync: { enabled: false, status: 'idle', error: '' },
+      primary: { track: { id: 'en', language: 'en' }, status: 'ready', cues },
+      secondary: { track: null, status: 'idle', cues: [] },
+    };
+    const settings = { chunkEnabled: true, showSecondaryInList: false, aiSync: { enabled: false } };
+
+    // 1) Initial cue list arrives before chunkHighlights are populated (revision = 1)
+    tab.sync({ adapterState, settings, chunkHighlights: {}, chunkRevision: 1 });
+    assert.equal(tab._rowTexts.length, 1);
+    assert.equal(tab._rowTexts[0].renderedChunkKey, '');
+
+    // 2) Fresh chunkHighlights object arrives even with same revision = 1 → underlines apply immediately
+    const nextHighlights = { [cues[0].id]: [{ surface: 'got kicked off' }] };
+    tab.sync({ adapterState, settings, chunkHighlights: nextHighlights, chunkRevision: 1 });
+    assert.equal(tab._rowTexts[0].renderedChunkKey, 'got kicked off');
+
+    // 3) AI Sync ON/OFF 2-tick race with sync-invariant cue.id:
+    // Tick A: Side Panel settings flips aiSync.enabled=true BEFORE content script pushes shifted cues
+    const shiftedCues = normalizeCues([
+      { start: 9.65, end: 12.15, baseStart: 10.0, baseEnd: 12.5, text: 'I got kicked off.' },
+    ]);
+    assert.equal(shiftedCues[0].id, cues[0].id);
+
+    const hasOrigTimeEl = () => {
+      const row = tab._rowEls[0];
+      const mainBtn = row.children[0];
+      const timeCol = mainBtn.children[0];
+      return timeCol.children.some((c) => c.className === 'dlp-cue-time-orig');
+    };
+
+    const cachedAiOffState = {
+      ...adapterState,
+      aiSync: { enabled: false, active: true, status: 'synced', startOffset: -0.35, endOffset: -0.35 },
+    };
+    const aiOnSettings = { ...settings, aiSync: { enabled: true } };
+
+    // Tick A: settings turned ON, cues still unshifted
+    tab.sync({ adapterState: cachedAiOffState, settings: aiOnSettings, chunkHighlights: nextHighlights, chunkRevision: 1 });
+    assert.equal(hasOrigTimeEl(), false);
+
+    // Tick B: content script pushes shifted cues (same cue.id!) → red original timeline MUST appear immediately
+    const cachedAiOnState = {
+      ...adapterState,
+      primary: { ...adapterState.primary, cues: shiftedCues },
+      aiSync: { enabled: true, active: true, status: 'synced', startOffset: -0.35, endOffset: -0.35 },
+    };
+    tab.sync({ adapterState: cachedAiOnState, settings: aiOnSettings, chunkHighlights: nextHighlights, chunkRevision: 1 });
+    assert.equal(hasOrigTimeEl(), true);
+    assert.equal(tab._rowTexts[0].renderedChunkKey, 'got kicked off');
+
+    // Tick C: settings turned OFF, cues still shifted
+    tab.sync({ adapterState: cachedAiOnState, settings, chunkHighlights: nextHighlights, chunkRevision: 1 });
+    // Tick D: content script pushes reverted unshifted cues → red original timeline MUST disappear immediately
+    tab.sync({ adapterState: cachedAiOffState, settings, chunkHighlights: nextHighlights, chunkRevision: 1 });
+    assert.equal(hasOrigTimeEl(), false);
+    assert.equal(tab._rowTexts[0].renderedChunkKey, 'got kicked off');
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
 });

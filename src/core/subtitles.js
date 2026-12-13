@@ -356,7 +356,10 @@ export function normalizeCues(rawCues, { minDuration = MIN_CUE_DURATION } = {}) 
     if (start < 0) continue;
     const end = Math.max(rawEnd, start + minDuration);
     const baseStart = Number.isFinite(Number(cue.baseStart)) ? Math.max(0, Number(cue.baseStart)) : start;
-    cleaned.push({ start, end, baseStart, text });
+    const baseEnd = Number.isFinite(Number(cue.baseEnd))
+      ? Math.max(baseStart + minDuration, Number(cue.baseEnd))
+      : Math.max(baseStart + minDuration, baseStart + (end - start));
+    cleaned.push({ start, end, baseStart, baseEnd, text });
   }
 
   cleaned.sort((a, b) => {
@@ -380,6 +383,7 @@ export function normalizeCues(rawCues, { minDuration = MIN_CUE_DURATION } = {}) 
           prev.start = Math.min(prev.start, cue.start);
           prev.end = Math.max(prev.end, cue.end);
           prev.baseStart = Math.min(prev.baseStart, cue.baseStart);
+          prev.baseEnd = Math.max(prev.baseEnd, cue.baseEnd);
           absorbed = true;
           break;
         }
@@ -387,24 +391,46 @@ export function normalizeCues(rawCues, { minDuration = MIN_CUE_DURATION } = {}) 
       if (cue.start - prev.end > 0.2) break;
     }
     if (!absorbed) {
-      merged.push({ start: cue.start, end: cue.end, baseStart: cue.baseStart, text: cue.text });
+      merged.push({
+        start: cue.start,
+        end: cue.end,
+        baseStart: cue.baseStart,
+        baseEnd: cue.baseEnd,
+        text: cue.text,
+      });
     }
   }
 
-  // Deterministic FNV-1a ID assignment
+  // Deterministic, sync-invariant FNV-1a ID assignment based on (baseStart, baseEnd, text).
+  // Also computes `legacyId` from shifted (start, end, text) when a sync offset is active so
+  // pre-existing caches written under shifted IDs can be transparently migrated without re-analysis.
   const idCounts = new Map();
+  const shiftedCounts = new Map();
   return merged.map((cue) => {
-    const baseKey = `${cue.start.toFixed(3)}|${cue.end.toFixed(3)}|${cue.text}`;
+    const baseKey = `${cue.baseStart.toFixed(3)}|${cue.baseEnd.toFixed(3)}|${cue.text}`;
     const count = idCounts.get(baseKey) || 0;
     idCounts.set(baseKey, count + 1);
     const id = fnv1a(count === 0 ? baseKey : `${baseKey}#${count}`);
-    return {
+
+    const shiftedKey = `${cue.start.toFixed(3)}|${cue.end.toFixed(3)}|${cue.text}`;
+    const sCount = shiftedCounts.get(shiftedKey) || 0;
+    shiftedCounts.set(shiftedKey, sCount + 1);
+    const shiftedId = shiftedKey === baseKey && sCount === count
+      ? id
+      : fnv1a(sCount === 0 ? shiftedKey : `${shiftedKey}#${sCount}`);
+
+    const out = {
       id,
       start: cue.start,
       end: cue.end,
       baseStart: cue.baseStart,
+      baseEnd: cue.baseEnd,
       text: cue.text,
     };
+    if (shiftedId !== id) {
+      out.legacyId = shiftedId;
+    }
+    return out;
   });
 }
 

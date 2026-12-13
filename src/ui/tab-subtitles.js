@@ -848,8 +848,14 @@ export class SubtitlesTab {
     this._applyListTextSize(nextListSize);
 
     const nextChunkEnabled = Boolean(settings?.chunkEnabled);
+    const hasNewChunkHighlightsObj = Boolean(
+      chunkHighlights &&
+        typeof chunkHighlights === 'object' &&
+        chunkHighlights !== this._chunkHighlights
+    );
     const chunkHighlightsChanged =
       nextChunkEnabled !== this._chunkEnabled ||
+      hasNewChunkHighlightsObj ||
       (typeof chunkRevision === 'number' && chunkRevision !== this._chunkRevision);
     this._chunkEnabled = nextChunkEnabled;
     if (chunkHighlights && typeof chunkHighlights === 'object') {
@@ -942,16 +948,21 @@ export class SubtitlesTab {
     const pCues = primary?.cues || [];
     const sCues = hasSecondary && this._showSecondary ? secondary.cues : [];
 
+    const firstCue = pCues[0];
+    const lastCue = pCues[pCues.length - 1];
     const sig = [
       adapterState.generation,
       primary?.track?.id || '',
       primary?.alignmentSource || '',
       manualOffset.toFixed(3),
       aiSyncEnabled ? '1' : '0',
+      aiSyncState.enabled ? '1' : '0',
       aiSyncState.active ? `${Number(aiSyncState.startOffset).toFixed(2)}:${Number(aiSyncState.endOffset).toFixed(2)}` : '0',
       pCues.length,
-      pCues[0]?.id || '',
-      pCues[pCues.length - 1]?.id || '',
+      firstCue?.id || '',
+      Number.isFinite(firstCue?.start) ? firstCue.start.toFixed(3) : '',
+      lastCue?.id || '',
+      Number.isFinite(lastCue?.start) ? lastCue.start.toFixed(3) : '',
       secondary?.track?.id || '',
       sCues.length,
       this._showSecondary ? '1' : '0',

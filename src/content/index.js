@@ -12,6 +12,7 @@ import {
   normalizeTokenWord,
   planSlidingWindowBatch,
   promoteWordLookupToCueChunks,
+  reconcileShiftedChunkCache,
   removeChunkFromCueChunks,
 } from '../core/chunk-engine.js';
 import { buildFallbackChunkMap, extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
@@ -107,6 +108,7 @@ class DisneyLanguagePlayerApp {
     this._chunkCache = new Map(); // cueId -> { source, chunks }
     this._chunkRevision = 0;
     this._lastPushedChunkRevision = -1;
+    this._lastPushedChunkCueSig = '';
     this._wordMeaningCache = new Map(); // `${cueId}|${normWord}` -> { baseForm, meaningEn }
     this._wordMeaningInFlight = new Map(); // key -> Promise
     this._wordLookupFailedUntil = new Map(); // key -> expiry timestamp
@@ -340,6 +342,17 @@ class DisneyLanguagePlayerApp {
         this._loadBookmarksForCurrentRoute();
         this._restoreCachedAiSyncForCurrentRoute();
       }
+      if (state.primary?.cues?.length > 0 && this._chunkCache.size > 0) {
+        const migrated = reconcileShiftedChunkCache(state.primary.cues, this._chunkCache);
+        if (migrated > 0) {
+          this._chunkRevision += 1;
+          const tk = getStableChunkTrackKey(state.primary.track);
+          saveEpisodeChunkCache(location.pathname, tk, this._chunkCache);
+          if (this.ui && typeof this.ui.refreshChunks === 'function') {
+            this.ui.refreshChunks({ force: true });
+          }
+        }
+      }
       this._syncUi();
       this._maybeStartChunkPreprocessing({ force: false });
       this._pushStateToSidePanel();
@@ -391,10 +404,10 @@ class DisneyLanguagePlayerApp {
     log('Language Player for Disney+ initialized');
   }
 
-  _buildSidePanelSnapshot({ includeChunkHighlights = true } = {}) {
-    const adapterState = this.adapter.getState();
+  _buildSidePanelSnapshot({ includeChunkHighlights = true, adapterState = null } = {}) {
+    const resolvedAdapterState = adapterState || this.adapter.getState();
     const currentTime = this.clock.getTime();
-    const primaryCues = adapterState.primary.cues || [];
+    const primaryCues = resolvedAdapterState.primary.cues || [];
     const primaryIndex = cueIndexAt(primaryCues, currentTime);
     const chunkStats = computeChunkSourceStats(primaryCues, this._chunkCache);
 
@@ -410,7 +423,7 @@ class DisneyLanguagePlayerApp {
       chunkProgress: { ...this._chunkProgress },
       chunkStats,
       chunkRevision: this._chunkRevision,
-      adapterState,
+      adapterState: resolvedAdapterState,
     };
 
     if (includeChunkHighlights) {
@@ -425,14 +438,30 @@ class DisneyLanguagePlayerApp {
   }
 
   _pushStateToSidePanel({ forceChunkHighlights = false } = {}) {
+    const adapterState = this.adapter.getState();
+    const primary = adapterState.primary;
+    const primaryCues = primary?.cues || [];
+    const cueSig = `${adapterState.generation}|${primary?.track?.id || ''}|${primaryCues.length}|${primaryCues[0]?.id || ''}|${primaryCues[primaryCues.length - 1]?.id || ''}`;
+    // If cached chunks hydrated before all HLS subtitle segments arrived, re-emit chunkHighlights
+    // immediately whenever primaryCues grows/changes so Side Panel underlines appear with zero delay.
+    const cuesChangedWithCache =
+      this._chunkCache.size > 0 &&
+      primaryCues.length > 0 &&
+      cueSig !== this._lastPushedChunkCueSig;
+    if (cuesChangedWithCache && this._chunkRevision === this._lastPushedChunkRevision) {
+      this._chunkRevision += 1;
+    }
     const includeChunkHighlights =
-      forceChunkHighlights || this._chunkRevision !== this._lastPushedChunkRevision;
+      forceChunkHighlights ||
+      cuesChangedWithCache ||
+      this._chunkRevision !== this._lastPushedChunkRevision;
     if (includeChunkHighlights) {
       this._lastPushedChunkRevision = this._chunkRevision;
+      this._lastPushedChunkCueSig = cueSig;
     }
     safeRuntimeSend({
       type: 'DLP_STATE_UPDATE',
-      ...this._buildSidePanelSnapshot({ includeChunkHighlights }),
+      ...this._buildSidePanelSnapshot({ includeChunkHighlights, adapterState }),
     });
   }
 
@@ -1338,6 +1367,7 @@ class DisneyLanguagePlayerApp {
     if (clearCache) {
       this._chunkCache.clear();
       this._chunkRevision += 1;
+      this._lastPushedChunkCueSig = '';
       this._wordMeaningCache.clear();
       this._wordMeaningInFlight.clear();
       this._wordLookupFailedUntil.clear();
@@ -1765,6 +1795,7 @@ class DisneyLanguagePlayerApp {
     if (this._chunkTrackSignature && this._chunkTrackSignature !== trackIdentity) {
       this._chunkCache.clear();
       this._chunkRevision += 1;
+      this._lastPushedChunkCueSig = '';
       this._wordLookupFailedUntil.clear();
       this._chunkHydratedKey = '';
       this._chunkHydratedCount = 0;
@@ -1855,6 +1886,12 @@ class DisneyLanguagePlayerApp {
           }
           if (hydratedAny) {
             this._chunkRevision += 1;
+          }
+          const latestCues = this.adapter.getState().primary?.cues || cues;
+          const migrated = reconcileShiftedChunkCache(latestCues, this._chunkCache);
+          if (migrated > 0) {
+            this._chunkRevision += 1;
+            saveEpisodeChunkCache(pathname, trackKey, this._chunkCache);
           }
           if (this.ui && typeof this.ui.refreshChunks === 'function') {
             this.ui.refreshChunks();
