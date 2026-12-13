@@ -1175,9 +1175,9 @@ export class ApiTab {
       this._filterPresetBadge.classList.toggle('is-custom', activePreset === 'custom');
     }
 
-    // Sub-tab status dots
-    this._aiSubTabDot.classList.toggle('is-on', Boolean(savedKey));
-    this._chunkSubTabDot.classList.toggle('is-on', Boolean(savedChunkKey || settings.chunkEnabled));
+    // Sub-tab status dots reflect live header ON/OFF toggle state (1:1 with AI Sync / AI Chunk switches)
+    this._aiSubTabDot.classList.toggle('is-on', Boolean(aiCfg.enabled));
+    this._chunkSubTabDot.classList.toggle('is-on', Boolean(settings.chunkEnabled));
 
     const aiState = adapterState?.aiSync || {};
     if (aiState.status === 'capturing') {
