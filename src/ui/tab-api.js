@@ -711,7 +711,7 @@ export class ApiTab {
         title: t(
           'apiChunkFilterCatVocabTitle',
           undefined,
-          'Uncommon Objects · B2+/C1 Vocab'
+          'Advanced Vocab · Uncommon Words'
         ),
         desc: t(
           'apiChunkFilterCatVocabDesc',

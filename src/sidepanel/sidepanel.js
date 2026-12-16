@@ -216,17 +216,8 @@ class SidePanelController {
   }
 
   async init() {
-    try {
-      const win = await chrome.windows.getCurrent();
-      if (win && typeof win.id === 'number') {
-        this.windowId = win.id;
-      }
-    } catch {
-      // Ignore
-    }
-
-    this._connectLifecyclePort();
-    await this.settings.load();
+    // Activate [자막] panel immediately at t=0ms so flex layout height is ready before IPC completes
+    this._selectTab('subtitles');
 
     // Header Extension ON/OFF toggle
     this._enabledSwitch.addEventListener('click', async () => {
@@ -361,10 +352,13 @@ class SidePanelController {
         }
         this._renderAll();
         const nextCueCount = this.adapterState?.primary?.cues?.length || 0;
-        if (prevCueCount === 0 && nextCueCount > 0 && this.activeTabName === 'subtitles') {
-          requestAnimationFrame(() =>
-            this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime)
-          );
+        if (
+          prevCueCount === 0 &&
+          nextCueCount > 0 &&
+          this.activeTabName === 'subtitles' &&
+          !this.subtitlesTab.isFindOpen()
+        ) {
+          this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime);
         }
         this._maybeAutoRunAiSync(this._lastCurrentTime);
       } else if (message.type === 'DLP_TIME_UPDATE') {
@@ -458,6 +452,7 @@ class SidePanelController {
         chrome.storage.onChanged.removeListener(this._bookmarkStorageListener);
         this._bookmarkStorageListener = null;
       }
+      this.subtitlesTab.destroy?.();
       this.hotkeysTab.cancelRecording();
       if (this.dragSlot) {
         this._sendToActiveTab({ type: 'DLP_TOGGLE_DRAG', slot: null });
@@ -472,8 +467,34 @@ class SidePanelController {
       }
     });
 
-    this._selectTab('subtitles');
-    await this._syncCurrentActiveTab();
+    // Parallelize initial window, active tab, and storage queries to eliminate 3 serial IPC hops
+    const [win, queriedTabs] = await Promise.all([
+      chrome.windows.getCurrent().catch(() => null),
+      chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
+      this.settings.load(),
+    ]);
+    if (win && typeof win.id === 'number') {
+      this.windowId = win.id;
+    }
+    const initialTab = Array.isArray(queriedTabs) ? queriedTabs[0] : null;
+    const matchedInitialTab =
+      initialTab &&
+      typeof initialTab.id === 'number' &&
+      (this.windowId === null || initialTab.windowId === this.windowId);
+    if (matchedInitialTab) {
+      this.activeTabId = initialTab.id;
+      this.activeTabUrl = initialTab.url || '';
+      if (this.boundTabId === null && isDisneyUrl(initialTab.url)) {
+        this.boundTabId = initialTab.id;
+      }
+    }
+
+    this._connectLifecyclePort();
+    if (matchedInitialTab) {
+      await this._refreshFromActiveTab();
+    } else {
+      await this._syncCurrentActiveTab();
+    }
   }
 
   async _connectLifecyclePort() {
@@ -501,12 +522,19 @@ class SidePanelController {
         }
       });
 
-      const win = await chrome.windows.getCurrent();
+      let winId = this.windowId;
+      if (typeof winId !== 'number') {
+        const win = await chrome.windows.getCurrent().catch(() => null);
+        if (win && typeof win.id === 'number') {
+          winId = win.id;
+          this.windowId = win.id;
+        }
+      }
       let registerTabId = this.boundTabId ?? this.activeTabId;
       if (typeof registerTabId !== 'number') {
         const query =
-          win && typeof win.id === 'number'
-            ? { active: true, windowId: win.id }
+          typeof winId === 'number'
+            ? { active: true, windowId: winId }
             : { active: true, currentWindow: true };
         const [tab] = await chrome.tabs.query(query);
         if (tab && typeof tab.id === 'number') {
@@ -519,7 +547,7 @@ class SidePanelController {
       if (typeof registerTabId === 'number' && this._port === port) {
         port.postMessage({
           type: 'DLP_SIDEPANEL_REGISTER',
-          windowId: win?.id,
+          windowId: winId ?? undefined,
           tabId: registerTabId,
         });
       }
@@ -544,9 +572,7 @@ class SidePanelController {
     }
 
     if (tabId === 'subtitles' && !this.subtitlesTab.isFindOpen()) {
-      requestAnimationFrame(() =>
-        this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime)
-      );
+      this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime);
     }
   }
 
@@ -668,6 +694,8 @@ class SidePanelController {
       return;
     }
 
+    const prevCueCount = this.adapterState?.primary?.cues?.length || 0;
+    const prevGen = this.adapterState?.generation || 0;
     this._clearRetryTimers();
     this.connected = true;
     this.playbackActive = Boolean(res.playbackActive);
@@ -700,10 +728,15 @@ class SidePanelController {
     this.primaryIndex = typeof res.primaryIndex === 'number' ? res.primaryIndex : -1;
     this._renderAll();
     this._maybeAutoRunAiSync(this._lastCurrentTime);
-    if (this.activeTabName === 'subtitles') {
-      requestAnimationFrame(() =>
-        this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime)
-      );
+    const nextCueCount = this.adapterState?.primary?.cues?.length || 0;
+    const nextGen = this.adapterState?.generation || 0;
+    if (
+      this.activeTabName === 'subtitles' &&
+      !this.subtitlesTab.isFindOpen() &&
+      nextCueCount > 0 &&
+      (prevCueCount === 0 || prevGen !== nextGen || this.subtitlesTab.hasPendingInitialScroll())
+    ) {
+      this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime);
     }
   }
 

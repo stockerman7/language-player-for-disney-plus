@@ -1341,3 +1341,197 @@ test('SubtitlesTab applies chunk underlines immediately when a fresh chunkHighli
     else globalThis.document = prevDocument;
   }
 });
+
+test('SubtitlesTab recovers pending initial scroll via ResizeObserver, dialogue gaps, and progressive HLS loading without 00:00 flash', async () => {
+  let resizeCallback = null;
+  const rafQueue = [];
+
+  const makeEl = (tag) => {
+    const classes = new Set();
+    const listeners = new Map();
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      _className: '',
+      get className() {
+        return [...classes].join(' ');
+      },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      children: [],
+      style: {},
+      dataset: {},
+      scrollTop: 0,
+      clientHeight: 0,
+      offsetTop: 0,
+      offsetHeight: 40,
+      _text: '',
+      get textContent() {
+        return this._text;
+      },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        if (this._text === '') this.children = [];
+      },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+        contains: (c) => classes.has(c),
+      },
+      setAttribute() {},
+      appendChild(child) {
+        if (child && child._isFrag) this.children.push(...child.children);
+        else if (child) this.children.push(child);
+        return child;
+      },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
+      addEventListener(ev, fn) {
+        listeners.set(ev, fn);
+      },
+    };
+    return el;
+  };
+
+  const prevDocument = globalThis.document;
+  const prevRO = globalThis.ResizeObserver;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCaf = globalThis.cancelAnimationFrame;
+
+  globalThis.document = {
+    createElement: (tag) => makeEl(tag),
+    createElementNS: (_ns, tag) => makeEl(tag),
+    createTextNode: (t) => ({ textContent: String(t) }),
+    createDocumentFragment: () => ({
+      _isFrag: true,
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+      },
+    }),
+  };
+  globalThis.ResizeObserver = class {
+    constructor(cb) {
+      resizeCallback = cb;
+    }
+    observe() {}
+    disconnect() {}
+  };
+  let nextRafId = 1;
+  globalThis.requestAnimationFrame = (cb) => {
+    const id = nextRafId++;
+    rafQueue.push({ id, cb });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id) => {
+    const idx = rafQueue.findIndex((item) => item.id === id);
+    if (idx >= 0) rafQueue.splice(idx, 1);
+  };
+
+  try {
+    const { SubtitlesTab } = await import('../src/ui/tab-subtitles.js');
+    const tab = new SubtitlesTab({});
+
+    const cues = normalizeCues(
+      Array.from({ length: 30 }, (_, i) => ({
+        start: i * 5,
+        end: i * 5 + 3,
+        baseStart: i * 5,
+        baseEnd: i * 5 + 3,
+        text: `Line ${i}`,
+      }))
+    );
+    const settings = { chunkEnabled: false, showSecondaryInList: false, aiSync: { enabled: false } };
+    const readyState = {
+      generation: 1,
+      manualSyncOffset: 0,
+      aiSync: { enabled: false, status: 'idle', error: '' },
+      primary: { track: { id: 'en', language: 'en' }, status: 'ready', cues },
+      secondary: { track: null, status: 'idle', cues: [] },
+    };
+
+    // 1) Panel opens while clientHeight is still 0 at cue #20 (100s)
+    tab.sync({ adapterState: readyState, settings, currentTime: 101 });
+    tab._rowEls.forEach((row, idx) => {
+      row.offsetTop = idx * 44;
+      row.offsetHeight = 40;
+    });
+    tab.setActiveIndex(20, true, 101);
+
+    // Must hide list to prevent 00:00 flash and retain pending scroll even on repeated same-index time update
+    assert.equal(tab.hasPendingInitialScroll(), true);
+    assert.equal(tab._listEl.classList.contains('is-initial-positioning'), true);
+    tab.setActiveIndex(20, true, 101.2); // same index = 20 must NOT drop pending scroll
+    assert.equal(tab.hasPendingInitialScroll(), true);
+
+    // Layout completes (clientHeight = 400) -> ResizeObserver immediately snaps dead-center & reveals list
+    tab._scrollEl.clientHeight = 400;
+    assert.ok(resizeCallback);
+    resizeCallback();
+
+    const expectedTop20 = Math.round(20 * 44 - 400 / 2 + 40 / 2); // 880 - 200 + 20 = 700
+    assert.equal(tab._scrollEl.scrollTop, expectedTop20);
+    assert.equal(tab.hasPendingInitialScroll(), false);
+    assert.equal(tab._listEl.classList.contains('is-initial-positioning'), false);
+
+    // 2) New episode generation opened during a dialogue gap (primaryIndex === -1 at 74.0s, right after cue #14 [70..73s])
+    const gapState = { ...readyState, generation: 2 };
+    tab._scrollEl.scrollTop = 0;
+    tab.sync({ adapterState: gapState, settings, currentTime: 74.0 });
+    tab._rowEls.forEach((row, idx) => {
+      row.offsetTop = idx * 44;
+      row.offsetHeight = 40;
+    });
+    tab.setActiveIndex(-1, true, 74.0);
+
+    const expectedTop14 = Math.round(14 * 44 - 400 / 2 + 40 / 2); // 616 - 200 + 20 = 436
+    assert.equal(tab._scrollEl.scrollTop, expectedTop14);
+    assert.equal(tab.hasPendingInitialScroll(), false);
+
+    // 3) Progressive HLS loading: batch 1 only covers 0..23s while playback is at 125s -> keeps pending until batch 2 arrives
+    const partialCues = cues.slice(0, 5); // ends at 23s
+    const loadingState = {
+      ...readyState,
+      generation: 3,
+      primary: { track: { id: 'en', language: 'en' }, status: 'loading', cues: partialCues },
+    };
+    tab._scrollEl.scrollTop = 0;
+    tab.sync({ adapterState: loadingState, settings, currentTime: 125.0 });
+    tab._rowEls.forEach((row, idx) => {
+      row.offsetTop = idx * 44;
+      row.offsetHeight = 40;
+    });
+    tab.setActiveIndex(-1, true, 125.0);
+    assert.equal(tab.hasPendingInitialScroll(), true);
+
+    const fullReadyGen3 = { ...readyState, generation: 3 };
+    tab.sync({ adapterState: fullReadyGen3, settings, currentTime: 125.0 });
+    tab._rowEls.forEach((row, idx) => {
+      row.offsetTop = idx * 44;
+      row.offsetHeight = 40;
+    });
+    tab.setActiveIndex(25, true, 125.0);
+    const expectedTop25 = Math.round(25 * 44 - 400 / 2 + 40 / 2);
+    assert.equal(tab._scrollEl.scrollTop, expectedTop25);
+    assert.equal(tab.hasPendingInitialScroll(), false);
+
+    tab.destroy();
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+    if (prevRO === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = prevRO;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCaf === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCaf;
+  }
+});

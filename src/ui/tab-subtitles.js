@@ -314,6 +314,7 @@ export class SubtitlesTab {
     this._cuesSignature = '';
     this._lastGeneration = -1;
     this._primaryCues = [];
+    this._primaryStatus = 'idle';
     this._secondaryCues = [];
     this._showSecondary = true;
     this._rowEls = [];
@@ -321,6 +322,15 @@ export class SubtitlesTab {
     this._activeIndex = -1;
     this._lastCurrentTime = 0;
     this._manualScrollUntil = 0;
+    this._needsInitialScroll = true;
+    this._justRebuiltCueList = false;
+    this._pendingScroll = null; // { behavior: 'auto' | 'smooth', fallbackTime: number | null }
+    this._pendingScrollRafId = 0;
+    this._pendingScrollFrames = 0;
+    this._initialRevealTimer = null;
+    this._lastObservedScrollHeight = 0;
+    this._lastInitialSnapAt = 0;
+    this._resizeObserver = null;
 
     // Display-only chunk underline state
     this._chunkEnabled = false;
@@ -476,7 +486,7 @@ export class SubtitlesTab {
           if (this._onClearAllStars) this._onClearAllStars();
           if (wasFiltered && !(this._findOpen && this._searchQuery)) {
             this._manualScrollUntil = 0;
-            requestAnimationFrame(() => this.scrollToActive('auto', this._lastCurrentTime));
+            this.scrollToActive('auto', this._lastCurrentTime);
           }
         }
         return;
@@ -491,8 +501,9 @@ export class SubtitlesTab {
       } else if (!this._filterStarredOnly) {
         // Returning from starred-only filter to full list: snap immediately back to current playback cue
         this._manualScrollUntil = 0;
-        requestAnimationFrame(() => this.scrollToActive('auto', this._lastCurrentTime));
+        this.scrollToActive('auto', this._lastCurrentTime);
       } else {
+        this._revealAfterInitialScroll();
         this._scrollEl.scrollTop = 0;
       }
     });
@@ -555,6 +566,29 @@ export class SubtitlesTab {
     bodyWrap.append(this._findBar, this._scrollEl);
 
     this.el.append(toolbar, this._noticeStackEl, bodyWrap);
+
+    if (typeof ResizeObserver === 'function') {
+      this._resizeObserver = new ResizeObserver(() => {
+        this._handleScrollViewportResize();
+      });
+      this._resizeObserver.observe(this._scrollEl);
+    }
+  }
+
+  hasPendingInitialScroll() {
+    return Boolean(this._needsInitialScroll || this._pendingScroll);
+  }
+
+  destroy() {
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    this._cancelPendingScrollRetry();
+    this._revealAfterInitialScroll();
+    for (const key of Array.from(this._noticeAutoDismissTimers.keys())) {
+      this._clearNoticeAutoDismissTimer(key);
+    }
   }
 
   isFindOpen() {
@@ -587,6 +621,7 @@ export class SubtitlesTab {
   }
 
   openFind() {
+    this._revealAfterInitialScroll();
     this._findOpen = true;
     this._findBar.classList.add('is-open');
     this._findToggleBtn.classList.add('is-active');
@@ -864,6 +899,9 @@ export class SubtitlesTab {
     if (this._lastGeneration !== -1 && gen !== this._lastGeneration) {
       this._filterStarredOnly = false;
     }
+    if (gen !== this._lastGeneration) {
+      this._needsInitialScroll = true;
+    }
     this._lastGeneration = gen;
 
     // Sync filter state toggled via in-page hotkey (KeyV) from content script
@@ -950,7 +988,12 @@ export class SubtitlesTab {
       this._showSecondary ? '1' : '0',
     ].join('|');
 
+    this._primaryStatus = primary?.status || 'idle';
+
     if (sig !== this._cuesSignature) {
+      if (this._primaryCues.length === 0 && pCues.length > 0) {
+        this._needsInitialScroll = true;
+      }
       this._cuesSignature = sig;
       this._primaryCues = pCues;
       this._secondaryCues = sCues;
@@ -966,8 +1009,9 @@ export class SubtitlesTab {
       if (filterChangedExternally && !(this._findOpen && this._searchQuery)) {
         if (!this._filterStarredOnly) {
           this._manualScrollUntil = 0;
-          requestAnimationFrame(() => this.scrollToActive('auto', this._lastCurrentTime));
+          this.scrollToActive('auto', this._lastCurrentTime);
         } else {
+          this._revealAfterInitialScroll();
           this._scrollEl.scrollTop = 0;
         }
       }
@@ -1031,6 +1075,7 @@ export class SubtitlesTab {
     this._activeIndex = -1;
 
     if (!this._primaryCues.length) {
+      this._revealAfterInitialScroll();
       const empty = document.createElement('div');
       empty.className = 'dlp-empty';
       if (primary?.status === 'loading') {
@@ -1178,8 +1223,9 @@ export class SubtitlesTab {
 
     this._listEl.appendChild(frag);
     this._applyStarStatesAndFilter();
+    this._justRebuiltCueList = true;
 
-    if (prevScrollTop > 0) {
+    if (prevScrollTop > 0 && !this._needsInitialScroll) {
       this._scrollEl.scrollTop = prevScrollTop;
     }
     if (this._findOpen && this._searchQuery) {
@@ -1187,11 +1233,143 @@ export class SubtitlesTab {
     }
   }
 
+  _hideForInitialPositioning() {
+    if (typeof requestAnimationFrame !== 'function') return;
+    if (!this._listEl.classList.contains('is-initial-positioning')) {
+      this._listEl.classList.add('is-initial-positioning');
+    }
+    if (!this._initialRevealTimer) {
+      this._initialRevealTimer = setTimeout(() => {
+        this._initialRevealTimer = null;
+        this._listEl.classList.remove('is-initial-positioning');
+      }, 120);
+    }
+  }
+
+  _revealAfterInitialScroll() {
+    if (this._initialRevealTimer) {
+      clearTimeout(this._initialRevealTimer);
+      this._initialRevealTimer = null;
+    }
+    this._listEl.classList.remove('is-initial-positioning');
+  }
+
+  _cancelPendingScrollRetry() {
+    if (this._pendingScrollRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._pendingScrollRafId);
+    }
+    this._pendingScrollRafId = 0;
+    this._pendingScrollFrames = 0;
+  }
+
+  _schedulePendingScroll(behavior = 'auto', fallbackTime = null) {
+    const resolvedTime = Number.isFinite(fallbackTime) ? fallbackTime : this._lastCurrentTime;
+    const nextBehavior =
+      this._pendingScroll?.behavior === 'auto' || this._needsInitialScroll ? 'auto' : behavior;
+    this._pendingScroll = {
+      behavior: nextBehavior,
+      fallbackTime: resolvedTime,
+    };
+
+    if (
+      typeof requestAnimationFrame !== 'function' ||
+      this._pendingScrollRafId ||
+      this._pendingScrollFrames >= 30
+    ) {
+      return;
+    }
+
+    const tick = () => {
+      this._pendingScrollRafId = 0;
+      if (!this._pendingScroll) return;
+      this._pendingScrollFrames += 1;
+      const pending = this._pendingScroll;
+      const ok = this.scrollToActive(pending.behavior, pending.fallbackTime);
+      if (!ok && this._pendingScrollFrames >= 30) {
+        this._revealAfterInitialScroll();
+      }
+    };
+    this._pendingScrollRafId = requestAnimationFrame(tick);
+  }
+
+  _isActiveOrNearestRowNearViewport(viewportHeight) {
+    const idx =
+      this._activeIndex >= 0
+        ? this._activeIndex
+        : findNearestCueIndex(this._primaryCues, this._lastCurrentTime);
+    const row = idx >= 0 ? this._rowEls[idx] : null;
+    if (!row) return false;
+    if (
+      typeof this._scrollEl.getBoundingClientRect === 'function' &&
+      typeof row.getBoundingClientRect === 'function'
+    ) {
+      const sRect = this._scrollEl.getBoundingClientRect();
+      const rRect = row.getBoundingClientRect();
+      if (sRect.height > 0 && rRect.height > 0) {
+        const margin = Math.max(80, viewportHeight * 0.35);
+        return rRect.bottom >= sRect.top - margin && rRect.top <= sRect.bottom + margin;
+      }
+    }
+    return true;
+  }
+
+  _handleScrollViewportResize() {
+    const h = this._scrollEl.clientHeight;
+    if (!(h > 0)) return;
+    const prevH = this._lastObservedScrollHeight;
+    this._lastObservedScrollHeight = h;
+
+    if (this._pendingScroll || this._needsInitialScroll) {
+      if (
+        this._primaryCues.length > 0 &&
+        !this._filterStarredOnly &&
+        !(this._findOpen && this._searchQuery.length > 0)
+      ) {
+        const pendingTime = this._pendingScroll?.fallbackTime ?? this._lastCurrentTime;
+        this.scrollToActive('auto', pendingTime);
+      } else {
+        this._revealAfterInitialScroll();
+      }
+      return;
+    }
+
+    // Re-center cleanly when viewport height shifts (e.g. notice bar added/dismissed or panel resized)
+    if (
+      prevH > 0 &&
+      Math.abs(h - prevH) >= 8 &&
+      this._primaryCues.length > 0 &&
+      !this._filterStarredOnly &&
+      !(this._findOpen && this._searchQuery.length > 0) &&
+      Date.now() > this._manualScrollUntil &&
+      (Date.now() - this._lastInitialSnapAt < 1500 || this._isActiveOrNearestRowNearViewport(prevH))
+    ) {
+      this.scrollToActive('auto', this._lastCurrentTime);
+    }
+  }
+
   setActiveIndex(index, isDrawerOpen, currentTime = null) {
     if (typeof currentTime === 'number' && Number.isFinite(currentTime)) {
       this._lastCurrentTime = currentTime;
     }
-    if (index === this._activeIndex) return;
+    const pauseAutoScrollForFind = this._findOpen && this._searchQuery.length > 0;
+    const forceAutoSnap = Boolean(
+      this._needsInitialScroll || this._pendingScroll || this._justRebuiltCueList
+    );
+
+    if (index === this._activeIndex) {
+      if (
+        forceAutoSnap &&
+        isDrawerOpen &&
+        this._primaryCues.length > 0 &&
+        !pauseAutoScrollForFind &&
+        !this._filterStarredOnly &&
+        Date.now() > this._manualScrollUntil
+      ) {
+        this._justRebuiltCueList = false;
+        this.scrollToActive('auto', this._lastCurrentTime);
+      }
+      return;
+    }
 
     if (this._activeIndex >= 0 && this._rowEls[this._activeIndex]) {
       this._rowEls[this._activeIndex].classList.remove('is-active');
@@ -1202,20 +1380,37 @@ export class SubtitlesTab {
       const row = this._rowEls[index];
       row.classList.add('is-active');
 
-      const pauseAutoScrollForFind = this._findOpen && this._searchQuery.length > 0;
       const isFilteredOut = row.classList.contains('is-filtered-out');
       if (isDrawerOpen && !pauseAutoScrollForFind && !isFilteredOut && Date.now() > this._manualScrollUntil) {
-        this.scrollToActive('smooth');
+        this._justRebuiltCueList = false;
+        this.scrollToActive(forceAutoSnap ? 'auto' : 'smooth', this._lastCurrentTime);
       }
+    } else if (
+      forceAutoSnap &&
+      isDrawerOpen &&
+      this._primaryCues.length > 0 &&
+      !pauseAutoScrollForFind &&
+      !this._filterStarredOnly &&
+      Date.now() > this._manualScrollUntil
+    ) {
+      // Dialogue gap (index === -1) on initial open or rebuild: snap immediately to nearest cue at currentTime
+      this._justRebuiltCueList = false;
+      this.scrollToActive('auto', this._lastCurrentTime);
     }
   }
 
   scrollToIndex(index, behavior = 'smooth') {
-    if (index < 0 || !this._rowEls[index]) return;
+    if (index < 0 || !this._rowEls[index]) return false;
     const row = this._rowEls[index];
-    if (row.classList.contains('is-filtered-out')) return;
+    if (row.classList.contains('is-filtered-out')) return false;
     const containerHeight = this._scrollEl.clientHeight;
-    if (containerHeight <= 0) return;
+    if (!(containerHeight > 0)) {
+      if ((this._needsInitialScroll || behavior === 'auto') && index > 0 && this.el.classList.contains('is-active')) {
+        this._hideForInitialPositioning();
+      }
+      this._schedulePendingScroll(behavior, this._lastCurrentTime);
+      return false;
+    }
 
     // Measure directly relative to the scroll viewport (immune to offsetParent / header / notice height)
     // so the active subtitle card aligns dead-center in the visible subtitle list box.
@@ -1230,6 +1425,12 @@ export class SubtitlesTab {
         const rowCenterInScroll =
           rowRect.top - scrollRect.top + this._scrollEl.scrollTop + rowRect.height / 2;
         targetTop = Math.max(0, Math.round(rowCenterInScroll - scrollRect.height / 2));
+      } else {
+        if ((this._needsInitialScroll || behavior === 'auto') && index > 0 && this.el.classList.contains('is-active')) {
+          this._hideForInitialPositioning();
+        }
+        this._schedulePendingScroll(behavior, this._lastCurrentTime);
+        return false;
       }
     }
     if (typeof targetTop !== 'number') {
@@ -1239,24 +1440,55 @@ export class SubtitlesTab {
       );
     }
 
+    const wasInitial = this._needsInitialScroll;
+    this._pendingScroll = null;
+    this._justRebuiltCueList = false;
+    this._cancelPendingScrollRetry();
+
+    const lastCue = this._primaryCues[this._primaryCues.length - 1];
+    const stillLoadingBeforeTarget =
+      this._primaryStatus === 'loading' &&
+      Number.isFinite(this._lastCurrentTime) &&
+      lastCue &&
+      Number.isFinite(lastCue.end) &&
+      lastCue.end + 1.0 < this._lastCurrentTime;
+    if (!stillLoadingBeforeTarget) {
+      this._needsInitialScroll = false;
+    }
+    if (wasInitial) {
+      this._lastInitialSnapAt = Date.now();
+    }
+    this._revealAfterInitialScroll();
+
     const distance = Math.abs(targetTop - this._scrollEl.scrollTop);
     // Avoid dizzying long smooth scrolls across many rows (e.g., after seek or panel reopen)
     const effectiveBehavior =
       behavior === 'smooth' && distance > containerHeight * 2 ? 'auto' : behavior;
-    this._scrollEl.scrollTo({ top: targetTop, behavior: effectiveBehavior });
+    if (effectiveBehavior === 'auto') {
+      this._scrollEl.scrollTop = targetTop;
+    } else if (typeof this._scrollEl.scrollTo === 'function') {
+      this._scrollEl.scrollTo({ top: targetTop, behavior: effectiveBehavior });
+    } else {
+      this._scrollEl.scrollTop = targetTop;
+    }
+    return true;
   }
 
   scrollToActive(behavior = 'smooth', fallbackTime = null) {
+    const timeToUse = Number.isFinite(fallbackTime) ? fallbackTime : this._lastCurrentTime;
     if (this._activeIndex >= 0 && this._rowEls[this._activeIndex]) {
-      this.scrollToIndex(this._activeIndex, behavior);
-      return;
-    }
-    if (Number.isFinite(fallbackTime) && this._primaryCues.length > 0) {
-      const nearest = findNearestCueIndex(this._primaryCues, fallbackTime);
-      if (nearest >= 0) {
-        this.scrollToIndex(nearest, behavior);
+      const row = this._rowEls[this._activeIndex];
+      if (!row.classList.contains('is-filtered-out')) {
+        return this.scrollToIndex(this._activeIndex, behavior);
       }
     }
+    if (Number.isFinite(timeToUse) && this._primaryCues.length > 0) {
+      const nearest = findNearestCueIndex(this._primaryCues, timeToUse);
+      if (nearest >= 0) {
+        return this.scrollToIndex(nearest, behavior);
+      }
+    }
+    return false;
   }
 
   _clearNoticeAutoDismissTimer(key) {

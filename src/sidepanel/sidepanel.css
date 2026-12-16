@@ -757,6 +757,10 @@ html, body {
   gap: 4px;
 }
 
+.dlp-cue-list.is-initial-positioning {
+  opacity: 0;
+}
+
 .dlp-cue-row {
   display: flex;
   align-items: flex-start;
