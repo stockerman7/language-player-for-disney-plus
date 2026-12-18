@@ -201,10 +201,10 @@ kbd {
 }
 
 .hero h1 {
-  font-size: clamp(26px, 3.8vw, 38px);
+  font-size: clamp(24px, 3.25vw, 35px);
   font-weight: 800;
   letter-spacing: -0.028em;
-  line-height: 1.22;
+  line-height: 1.24;
   color: #f8fafc;
   margin-bottom: 14px;
 }
@@ -212,50 +212,64 @@ kbd {
 .hero-lead {
   font-size: 16px;
   color: var(--text-secondary);
-  max-width: 780px;
-  margin-bottom: 20px;
+  max-width: none;
+  margin-bottom: 18px;
 }
 
 .hero-note {
-  display: inline-flex;
+  display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 11px 16px;
-  border-radius: 12px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: none;
   font-size: 13.5px;
   color: #cbd5e1;
-  max-width: 860px;
+  width: 100%;
+  max-width: none;
 }
 
 .hero-note strong {
   color: var(--mint);
 }
 
-.toc-bar {
+.hero-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
   margin-top: 22px;
+  flex-wrap: wrap;
 }
 
-.toc-chip {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
-}
-
-.toc-chip:hover {
-  border-color: var(--mint-border);
-  color: var(--mint);
+.cws-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 20px;
+  border-radius: 10px;
   background: var(--mint-soft);
+  border: 1px solid var(--mint-border);
+  color: var(--mint);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.cws-cta-btn:hover {
+  background: rgba(20, 184, 166, 0.24);
+  border-color: var(--mint);
+  color: #5eead4;
   text-decoration: none;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(20, 184, 166, 0.22);
+}
+
+.cws-cta-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 /* Step Sections (TabRoster-inspired 2-column layout) */
@@ -301,10 +315,10 @@ kbd {
 }
 
 .step-label {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--mint);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
