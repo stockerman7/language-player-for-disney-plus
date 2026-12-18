@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Language Player for Disney+ — User Guide</title>
+  <meta name="description" content="Visual user guide for Language Player for Disney+: dual subtitles, AI Chunk hover lookup, interactive Side Panel transcript, bookmarks, hotkeys, and 0.01s AI auto-sync." />
+  <link rel="icon" type="image/png" href="assets/icon-128.png" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <img class="brand-icon" src="assets/icon-128.png" alt="Language Player for Disney+" />
+        <span>Language Player for Disney+</span>
+        <span class="version-pill">v1.3.2</span>
+      </a>
+      <nav class="header-nav" aria-label="Primary navigation">
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#tips">Tips</a>
+        <a href="privacy/">Privacy</a>
+        <a href="https://github.com/stockerman7/language-player-for-disney-plus" target="_blank" rel="noopener">GitHub</a>
+        <div class="lang-switch" aria-label="Language selector">
+          <a class="is-active" href="./">EN</a>
+          <a href="ko/">한국어</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-kicker"><span class="hero-dot"></span>Visual Feature Guide</div>
+      <h1>Watch Disney+ as a Dual-Subtitle<br />English Learning &amp; Shadowing Player</h1>
+      <p class="hero-lead">
+        Combine dual customizable subtitles, an AI-powered English Chunk hover dictionary, a synced Side Panel transcript with one-shot shadowing replay, and 0.01-second AI audio sync — all locally in your browser.
+      </p>
+      <div class="hero-note">
+        <span>💡</span>
+        <span>
+          <strong>Subtitle Language Scope:</strong> AI Chunk analysis &amp; hover lookup are built specifically for <strong>English primary subtitles</strong>, while the <strong>secondary subtitle supports all languages</strong> provided by Disney+.
+        </span>
+      </div>
+      <div class="toc-bar">
+        <a class="toc-chip" href="#step-1">1. Player &amp; Triggers</a>
+        <a class="toc-chip" href="#step-2">2. AI Chunk Hover</a>
+        <a class="toc-chip" href="#step-3">3. Side Panel Transcript</a>
+        <a class="toc-chip" href="#step-4">4. Style &amp; Dragging</a>
+        <a class="toc-chip" href="#step-5">5. Display Filter &amp; Cache</a>
+        <a class="toc-chip" href="#step-6">6. Hotkeys &amp; AI Sync</a>
+        <a class="toc-chip" href="#shortcuts">Keyboard Map</a>
+      </div>
+    </section>
+
+    <div class="steps-list">
+      <!-- Step 1 -->
+      <section class="step-section" id="step-1">
+        <div class="step-visual" data-zoom="assets/en/guide-01-player-dual-subtitles.png">
+          <img src="assets/en/guide-01-player-dual-subtitles.png" alt="Disney+ player triggers and dual subtitles" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 1 · Getting Started</span>
+          <h2>Quick Triggers &amp; Dual Subtitles</h2>
+          <p class="step-summary">Open any movie or episode on Disney+. The floating controls appear automatically in the top-right corner of the video.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Side Panel Button</strong> — Click (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) to open or close the Side Panel beside the video. Keyboard focus automatically stays on the player for Spacebar play/pause.</div></li>
+            <li><span class="badge-num">2</span><div><strong>Quick AI Chunk Toggle</strong> — Toggle AI Chunk highlights and hover lookup directly on screen (or press <kbd>C</kbd>).</div></li>
+            <li><span class="badge-num">3</span><div><strong>Secondary Subtitle</strong> — Supports every subtitle language offered by Disney+ for instant translation reference.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Primary Subtitle (English)</strong> — Displays dotted teal underlines under key phrasal verbs, idioms, spoken expressions, and cultural references.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 2 -->
+      <section class="step-section" id="step-2">
+        <div class="step-visual" data-zoom="assets/en/guide-02-chunk-hover-popup.png">
+          <img src="assets/en/guide-02-chunk-hover-popup.png" alt="AI Chunk hover speech bubble and modifier keys" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 2 · AI Chunk Mode</span>
+          <h2>Hover Dictionary &amp; One-Shot Line Replay</h2>
+          <p class="step-summary">Move your cursor over the primary subtitle to pause playback smoothly and inspect expressions in context.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Contextual Lemma &amp; English Meaning</strong> — Displays the dictionary base form (<code>take off</code>) and a crisp 1-line English definition for ESL immersion.</div></li>
+            <li><span class="badge-num">2</span><div><strong>Forced-English Google Lookup</strong> — Click <code>? means</code> or the image icon to open Google English definitions or visual search in a single reused tab.</div></li>
+            <li><span class="badge-num">3</span><div><strong>Separable Phrasal Verb Support</strong> — Split expressions like <code>took ... off</code> are highlighted together as one connected chunk.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Modifier + Hover &amp; Click</strong> — Hold <kbd>Alt/Opt</kbd> + Hover to analyze &amp; promote any word, <kbd>Shift</kbd> + Hover to remove a chunk, <kbd>Ctrl</kbd> + Hover (macOS &amp; Windows) to clear targeted cache for re-analysis, or <strong>Left-Click</strong> any line for a 1-shot replay.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 3 -->
+      <section class="step-section" id="step-3">
+        <div class="step-visual" data-zoom="assets/en/guide-03-sidepanel-subtitles.png">
+          <img src="assets/en/guide-03-sidepanel-subtitles.png" alt="Side Panel Subtitles tab" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 3 · Side Panel Transcript</span>
+          <h2>Synced Cue List, Search &amp; Shadowing Bookmarks</h2>
+          <p class="step-summary">Track the entire episode transcript beside the video with automatic centered scrolling and instant click-to-seek.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Header Master Switches</strong> — Toggle Extension <code>ON/OFF</code>, <code>AI Sync</code>, and <code>AI Chunk</code> anytime.</div></li>
+            <li><span class="badge-num">2</span><div><strong>List Controls</strong> — Adjust transcript text size in 3 steps (<code>Aa</code>), open search (<kbd>⌘/Ctrl</kbd>+<kbd>F</kbd>), or filter starred bookmarks (<kbd>V</kbd>; <kbd>Alt/Opt</kbd>+Click clears episode stars).</div></li>
+            <li><span class="badge-num">3</span><div><strong>Live Transcript Search</strong> — Jump across matching primary or secondary lines with highlights and match counters.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Active Cue Card</strong> — Click any line to seek, click <code>↻</code> to align subtitles to that moment, or star lines (<kbd>B</kbd>) for one-shot shadowing clip playback.</div></li>
+            <li><span class="badge-num">5</span><div><strong>Live Status Footer</strong> — Click the <code>✦ / 📖</code> badge to toggle AI vs. local fallback chunk stats (<code>%</code> ↔ count). A warning badge appears if subtitles are temporarily hidden.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 4 -->
+      <section class="step-section" id="step-4">
+        <div class="step-visual" data-zoom="assets/en/guide-04-style-and-drag.png">
+          <img src="assets/en/guide-04-style-and-drag.png" alt="Style tab and on-screen drag positioning" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 4 · Custom Subtitles</span>
+          <h2>Independent Style &amp; On-Screen Dragging</h2>
+          <p class="step-summary">Customize Primary and Secondary subtitles separately with automatic overlap prevention.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Primary / Secondary Switcher</strong> — Configure each subtitle track independently with live active-status dots.</div></li>
+            <li><span class="badge-num">2</span><div><strong>Language Dropdown</strong> — Pick any language offered by Disney+ (your choice persists across episodes).</div></li>
+            <li><span class="badge-num">3</span><div><strong>Typography &amp; Box Controls</strong> — Fine-tune size, vertical height, weight, shadow intensity, background opacity, text color, and multi/single-line wrapping.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Drag on Video</strong> — Toggle drag mode to move subtitles smoothly right over the player without vertical collisions.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 5 -->
+      <section class="step-section" id="step-5">
+        <div class="step-visual" data-zoom="assets/en/guide-05-chunk-filter-and-modal.png">
+          <img src="assets/en/guide-05-chunk-filter-and-modal.png" alt="Chunk Display Filter and Rewatch Modal" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 5 · Smart Caching &amp; Filtering</span>
+          <h2>0ms Chunk Display Filter &amp; Rewatch Modal</h2>
+          <p class="step-summary">Control exactly which expressions are underlined without re-calling the Gemini API, and resume partial episodes effortlessly.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Cache Controls</strong> — Continue analyzing uncached segments, re-analyze from scratch, or clear the compact 7.5MB local LRU cache (holds ~150–200 episodes).</div></li>
+            <li><span class="badge-num">2</span><div><strong>0ms Presets</strong> — Switch instantly between <code>All</code>, <code>Immersion</code> (default), and <code>Core Only</code> with zero API calls.</div></li>
+            <li><span class="badge-num">3</span><div><strong>4-Category Custom Toggles</strong> — Fine-tune Phrasal Verbs/Idioms, Short Spoken Expressions, Famous Cultural Icons, and Advanced Vocab/Uncommon Words.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Rewatch Confirmation Modal</strong> — When revisiting a cached episode, choose <strong>Continue Chunk Analysis</strong>, <strong>Use Existing Chunks</strong> (read-only), or <strong>Re-analyze</strong>.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 6 -->
+      <section class="step-section" id="step-6">
+        <div class="step-visual" data-zoom="assets/en/guide-06-hotkeys-and-aisync.png">
+          <img src="assets/en/guide-06-hotkeys-and-aisync.png" alt="Hotkeys tab and 0.01s AI Auto-Sync" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 6 · Navigation &amp; Sync</span>
+          <h2>IME-Independent Hotkeys &amp; 0.01s AI Auto-Sync</h2>
+          <p class="step-summary">Operate every subtitle control by keyboard regardless of input language, and align mistimed tracks to spoken audio.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>Subtitle Navigation</strong> — Jump to previous (<kbd>,</kbd>), repeat (<kbd>/</kbd>), or next (<kbd>.</kbd>) subtitles cleanly.</div></li>
+            <li><span class="badge-num">2</span><div><strong>Bookmarks &amp; AI Chunk</strong> — Star lines (<kbd>B</kbd>), toggle Bookmark-only shadowing mode (<kbd>V</kbd>), or toggle AI Chunk Mode (<kbd>C</kbd>).</div></li>
+            <li><span class="badge-num">3</span><div><strong>Hide, Position &amp; Manual Sync</strong> — Hide subtitles (<kbd>;</kbd> <kbd>'</kbd>), adjust height (<kbd>O</kbd> <kbd>L</kbd>), or nudge sync in 0.1s (<kbd>[</kbd> <kbd>]</kbd>) and 0.01s (<kbd>-</kbd> <kbd>=</kbd>) steps.</div></li>
+            <li><span class="badge-num">4</span><div><strong>0.01s AI Auto-Sync</strong> — Samples 8.5s of tab audio with your own Gemini API key to align subtitles automatically while preserving 100% of cached chunks.</div></li>
+            <li><span class="badge-num">5</span><div><strong>Global Chrome Shortcuts</strong> — Customize global extension toggles at <code>chrome://extensions/shortcuts</code>.</div></li>
+          </ol>
+        </div>
+      </section>
+    </div>
+
+    <!-- Full Keyboard Map -->
+    <section class="keyboard-section" id="shortcuts">
+      <div class="keyboard-head">
+        <div>
+          <span class="step-label">Keyboard Reference</span>
+          <h2>Default Keyboard Shortcut Layout</h2>
+        </div>
+        <p>Click image to enlarge · All in-player keys can be rebound in the <code>[Hotkeys]</code> tab</p>
+      </div>
+      <div class="keyboard-frame" data-zoom="assets/en/shortcut-keyboard-map.png">
+        <img src="assets/en/shortcut-keyboard-map.png" alt="Default Keyboard Shortcut Layout" />
+      </div>
+    </section>
+
+    <!-- Good to Know -->
+    <section class="tips-section" id="tips">
+      <h2>Good to Know</h2>
+      <div class="tips-grid">
+        <div class="tip-card">
+          <h3>🔒 100% Local by Default &amp; BYOK Privacy</h3>
+          <p>Core features (dual subtitles, Side Panel transcript, search, bookmarks, hotkeys, manual sync, and built-in phrasal verb fallback dictionary) run completely offline. Audio clips or dialogue windows are sent directly to Google's official Gemini API only when you opt in with your own API key.</p>
+        </div>
+        <div class="tip-card">
+          <h3>🧠 2–3 Minute Sliding Window &amp; Zero-Waste Cache</h3>
+          <p>AI Chunk Mode analyzes only ~60 lines ahead of your current playback spot instead of the whole episode at once, and preserves your cached chunks 100% even when you toggle AI Auto-Sync or nudge timing.</p>
+        </div>
+        <div class="tip-card">
+          <h3>🎯 One-Shot Shadowing Playback</h3>
+          <p>Star tricky sentences while watching (<kbd>B</kbd>) and turn on Bookmark Filter (<kbd>V</kbd>). Clicking or stepping through starred lines plays each sentence (including consecutive starred lines) once and pauses cleanly at the end.</p>
+        </div>
+        <div class="tip-card">
+          <h3>⌨️ Uninterrupted Video Controls</h3>
+          <p>Opening or closing the Side Panel automatically returns keyboard focus to the Disney+ player so <kbd>Space</kbd>, arrow keys, and subtitle hotkeys work immediately without extra clicks.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Language Player for Disney+ · Independent unofficial tool, not affiliated with Disney+.</span>
+      <div class="footer-links">
+        <a href="ko/">한국어 안내</a>
+        <a href="privacy/">Privacy Policy</a>
+        <a href="https://github.com/stockerman7/language-player-for-disney-plus/issues" target="_blank" rel="noopener">Support / Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged guide image">
+    <img id="lightbox-img" src="" alt="" />
+  </div>
+
+  <script>
+    (function () {
+      const box = document.getElementById('lightbox');
+      const img = document.getElementById('lightbox-img');
+      for (const el of document.querySelectorAll('[data-zoom]')) {
+        el.addEventListener('click', () => {
+          img.src = el.getAttribute('data-zoom');
+          box.classList.add('is-open');
+        });
+      }
+      box.addEventListener('click', () => box.classList.remove('is-open'));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') box.classList.remove('is-open');
+      });
+    })();
+  </script>
+</body>
+</html>
