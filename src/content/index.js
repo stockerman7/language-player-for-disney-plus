@@ -135,7 +135,11 @@ class DisneyLanguagePlayerApp {
     this._chunkProgress = { status: 'idle', done: 0, total: 0, runId: 0, notice: null };
     this._chunkApiKeyNoticeShown = false;
     this._anchoredCueId = null;
+    this._anchoredCueStart = 0;
+    this._anchoredCueEnd = 0;
+    this._anchorSetAt = 0;
     this._anchorExpiry = 0;
+    this._anchorSettled = false;
     this._clipPlaySeq = 0;
     this._activeClipStop = null;
     this._lastFinishedBookmarkClip = null;
@@ -145,6 +149,14 @@ class DisneyLanguagePlayerApp {
     this._lastPushedPaused = null;
     this._lastPushedTimeAt = 0;
     this._lastHydratedGeneration = -1;
+    this._rhythmRepeatCue = null;
+    this._rhythmRepeatSetAt = 0;
+    this._rhythmRepeatLanded = false;
+    this._rhythmTrackSig = '';
+    this._rhythmPrimaryIsEnglish = true;
+    this._lastAiSyncEnabled = false;
+    this._lastPrimaryLang = '';
+    this._lastSecondaryLang = 'none';
     this._rafId = 0;
     this._lastPathname = location.pathname;
     this._routeTimer = null;
@@ -167,6 +179,9 @@ class DisneyLanguagePlayerApp {
     this._lastChunkModel = String(initialSettings.chunkApi?.model || '');
     this._lastChunkAutoPreprocess = initialSettings.chunkApi?.autoPreprocess !== false;
     this._lastChunkFilterSig = JSON.stringify(initialSettings.chunkFilter?.categories || {});
+    this._lastAiSyncEnabled = Boolean(initialSettings.aiSync?.enabled);
+    this._lastPrimaryLang = String(initialSettings.primary?.language || '');
+    this._lastSecondaryLang = String(initialSettings.secondary?.language || 'none');
     this.adapter.setNativeSuppression(this._lastEnabled);
     this.adapter.setAiSyncEnabled(Boolean(this.settings.get().aiSync?.enabled));
     this._syncPreferencesToAdapter();
@@ -177,10 +192,20 @@ class DisneyLanguagePlayerApp {
     this._bindSidePanelMessages();
 
     // Clear rapid-step anchor and any active bookmark clip auto-pause when user manually seeks
-    // (Ignore delayed timeline landings or minor pause snaps inside the active/finished clip's window)
+    // (Ignore delayed timeline landings or minor keyframe snaps right near our own seek target)
     this.clock.onUserSeek((info) => {
-      this._anchoredCueId = null;
-      this._anchorExpiry = 0;
+      const isOwnTimelineSnap =
+        info &&
+        info.owner === 'timeline' &&
+        Boolean(this._anchoredCueId) &&
+        Date.now() - this._anchorSetAt <= 1600 &&
+        Number.isFinite(info.targetTime) &&
+        Math.abs(info.targetTime - this._anchoredCueStart) <= 1.2;
+      if (!isOwnTimelineSnap) {
+        this._clearSeekAnchor();
+        this._rhythmRepeatCue = null;
+        this._rhythmRepeatLanded = false;
+      }
       if (this.ui && typeof this.ui.dismissChunkHover === 'function') {
         this.ui.dismissChunkHover({ resume: false });
       }
@@ -205,7 +230,8 @@ class DisneyLanguagePlayerApp {
 
     this.settings.subscribe((nextSettings) => {
       const nextEnabled = nextSettings.enabled !== false;
-      if (nextEnabled !== this._lastEnabled) {
+      const enabledChanged = nextEnabled !== this._lastEnabled;
+      if (enabledChanged) {
         this._lastEnabled = nextEnabled;
         this.adapter.setNativeSuppression(nextEnabled);
         if (!nextEnabled) {
@@ -309,14 +335,43 @@ class DisneyLanguagePlayerApp {
         }
       }
 
-      this.adapter.setAiSyncEnabled(Boolean(nextSettings.aiSync?.enabled));
-      this._syncPreferencesToAdapter();
+      const nextAiSyncEnabled = Boolean(nextSettings.aiSync?.enabled);
+      const nextPrimaryLang = String(nextSettings.primary?.language || '');
+      const nextSecondaryLang = String(nextSettings.secondary?.language || 'none');
+      const aiSyncChanged = nextAiSyncEnabled !== this._lastAiSyncEnabled;
+      const trackLangChanged =
+        nextPrimaryLang !== this._lastPrimaryLang ||
+        nextSecondaryLang !== this._lastSecondaryLang;
+
+      this._lastAiSyncEnabled = nextAiSyncEnabled;
+      this._lastPrimaryLang = nextPrimaryLang;
+      this._lastSecondaryLang = nextSecondaryLang;
+
+      if (aiSyncChanged) {
+        this.adapter.setAiSyncEnabled(nextAiSyncEnabled);
+      }
+      if (trackLangChanged) {
+        this._syncPreferencesToAdapter();
+      }
       this._syncUi();
-      this._pushStateToSidePanel();
+
+      // Avoid serializing all cues back to Side Panel on pure style/rhythm slider drags
+      if (
+        enabledChanged ||
+        chunkToggled ||
+        chunkFilterChanged ||
+        aiSyncChanged ||
+        trackLangChanged ||
+        apiKeyChanged ||
+        modelChanged ||
+        autoPreprocessChanged
+      ) {
+        this._pushStateToSidePanel();
+      }
     });
 
     this.adapter.subscribe((state) => {
-      this._anchoredCueId = null;
+      this._clearSeekAnchor();
       // Sync pathname immediately so the 500ms _routeTimer doesn't retroactively abort a newly-started episode
       if (isPlaybackRoute() && location.pathname !== this._lastPathname) {
         if (extractEpisodeKey(location.pathname) !== extractEpisodeKey(this._lastPathname)) {
@@ -331,6 +386,9 @@ class DisneyLanguagePlayerApp {
       if (state.generation !== this._lastHydratedGeneration && isPlaybackRoute()) {
         this._lastHydratedGeneration = state.generation;
         this._cancelBookmarkClipPlayback();
+        this._rhythmRepeatCue = null;
+        this._rhythmRepeatLanded = false;
+        this._rhythmTrackSig = '';
         const samePromptEpisode =
           Boolean(this._chunkPromptActiveKey) &&
           this._chunkPromptActiveKey.startsWith(`${location.pathname}|`);
@@ -488,12 +546,19 @@ class DisneyLanguagePlayerApp {
         return;
       }
 
+      if (message.type === 'DLP_HOTKEY_ACTION' && typeof message.action === 'string') {
+        if (this.isPlaybackActive() && this.isEnabled()) {
+          this.handleHotkeyAction(message.action);
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (message.type === 'DLP_SET_BOOKMARK_FILTER') {
         const next = Boolean(message.active);
         if (next !== this._bookmarkFilterActive) {
           this._bookmarkFilterActive = next;
-          this._anchoredCueId = null;
-          this._anchorExpiry = 0;
+          this._clearSeekAnchor();
           if (!next) {
             this._cancelBookmarkClipPlayback();
           }
@@ -864,8 +929,10 @@ class DisneyLanguagePlayerApp {
         this._chunkContinueKeys.clear();
         this._pendingForceGenerateKey = '';
       }
-      this._anchoredCueId = null;
-      this._anchorExpiry = 0;
+      this._clearSeekAnchor();
+      this._rhythmRepeatCue = null;
+      this._rhythmRepeatLanded = false;
+      this._rhythmTrackSig = '';
       this._cancelBookmarkClipPlayback();
       this._abortChunkPreprocessing({ clearCache: true });
       this._chunkTrackSignature = '';
@@ -893,6 +960,88 @@ class DisneyLanguagePlayerApp {
     }
   }
 
+  _clearSeekAnchor() {
+    this._anchoredCueId = null;
+    this._anchoredCueStart = 0;
+    this._anchoredCueEnd = 0;
+    this._anchorSetAt = 0;
+    this._anchorExpiry = 0;
+    this._anchorSettled = false;
+  }
+
+  _setSeekAnchor(cue, now = Date.now()) {
+    if (!cue || !cue.id) {
+      this._clearSeekAnchor();
+      return;
+    }
+    this._anchoredCueId = cue.id;
+    this._anchoredCueStart = Number(cue.start) || 0;
+    this._anchoredCueEnd = Number.isFinite(cue.end) ? Number(cue.end) : this._anchoredCueStart;
+    this._anchorSetAt = now;
+    this._anchorExpiry = now + 2500;
+    this._anchorSettled = false;
+  }
+
+  _resolveActiveSeekAnchor(primaryCues, time, now = Date.now()) {
+    if (!this._anchoredCueId) return null;
+    if (now > this._anchorExpiry) {
+      this._clearSeekAnchor();
+      return null;
+    }
+    if (this._anchorSettled && !this.clock.isSeeking()) {
+      const curIdx = cueIndexAt(primaryCues, time);
+      const curCue = curIdx >= 0 ? primaryCues[curIdx] : null;
+      if (
+        (curCue && curCue.id !== this._anchoredCueId) ||
+        time > this._anchoredCueEnd + 0.12 ||
+        time < this._anchoredCueStart - 0.5
+      ) {
+        this._clearSeekAnchor();
+        return null;
+      }
+    }
+    return this._anchoredCueId;
+  }
+
+  _isPrimaryTrackEnglish(state) {
+    const track = state.primary?.track || null;
+    const cues = state.primary?.cues || [];
+    const sig = `${state.generation}|${track?.id || ''}|${track?.language || ''}|${track?.label || ''}|${cues.length > 0 ? 1 : 0}`;
+    if (sig !== this._rhythmTrackSig) {
+      this._rhythmTrackSig = sig;
+      this._rhythmPrimaryIsEnglish = isEnglishSubtitleTrack(track, cues);
+    }
+    return this._rhythmPrimaryIsEnglish;
+  }
+
+  _isRhythmRepeatReplayActive(currentTime, primaryCue) {
+    if (this._activeClipStop) return true;
+    if (!this._rhythmRepeatCue) return false;
+    const { id, start, end } = this._rhythmRepeatCue;
+    if (primaryCue && primaryCue.id === id) {
+      this._rhythmRepeatLanded = true;
+      return true;
+    }
+    const seekingToTarget =
+      !this._rhythmRepeatLanded &&
+      (this.clock.isSeeking() || Date.now() <= (this._rhythmRepeatSetAt || 0) + 1600);
+    if (seekingToTarget) {
+      // Wait quietly until seek lands on the target cue — do NOT flash pulse on the outgoing cue
+      return false;
+    }
+    if (
+      this._rhythmRepeatLanded &&
+      !primaryCue &&
+      currentTime >= start - 0.15 &&
+      currentTime <= end + 0.12
+    ) {
+      return true;
+    }
+    this._rhythmRepeatCue = null;
+    this._rhythmRepeatLanded = false;
+    return false;
+  }
+
   _startTickLoop() {
     const tick = () => {
       if (this.ui && this.isPlaybackActive() && this.isEnabled()) {
@@ -902,12 +1051,37 @@ class DisneyLanguagePlayerApp {
         const secondaryCues = state.secondary.cues;
         const pIdx = cueIndexAt(primaryCues, currentTime);
         const sIdx = cueIndexAt(secondaryCues, currentTime);
+        const primaryCue = pIdx >= 0 ? primaryCues[pIdx] : null;
+        const secondaryCue = sIdx >= 0 ? secondaryCues[sIdx] : null;
+
+        if (this._anchoredCueId) {
+          const nowCheck = Date.now();
+          if (nowCheck > this._anchorExpiry) {
+            this._clearSeekAnchor();
+          } else if (!this.clock.isSeeking()) {
+            if (primaryCue && primaryCue.id === this._anchoredCueId) {
+              this._anchorSettled = true;
+            } else if (
+              this._anchorSettled &&
+              ((primaryCue && primaryCue.id !== this._anchoredCueId) ||
+                currentTime > this._anchoredCueEnd + 0.12 ||
+                currentTime < this._anchoredCueStart - 0.5)
+            ) {
+              this._clearSeekAnchor();
+            }
+          }
+        }
+
+        const primaryIsEnglish = this._isPrimaryTrackEnglish(state);
+        const isRepeatReplay = this._isRhythmRepeatReplayActive(currentTime, primaryCue);
 
         this.ui.renderTime({
           currentTime,
-          primaryCue: pIdx >= 0 ? primaryCues[pIdx] : null,
-          secondaryCue: sIdx >= 0 ? secondaryCues[sIdx] : null,
+          primaryCue,
+          secondaryCue,
           primaryIndex: pIdx,
+          primaryIsEnglish,
+          isRepeatReplay,
         });
 
         // Playback-driven sliding window check (runs only when active cue index changes — 0 idle cost)
@@ -928,8 +1102,7 @@ class DisneyLanguagePlayerApp {
           });
           if (action === 'pause') {
             this._activeClipStop = null;
-            this._anchoredCueId = null;
-            this._anchorExpiry = 0;
+            this._clearSeekAnchor();
             if (!tracker.isSubtitleReplay) {
               this._lastFinishedBookmarkClip = {
                 id: tracker.clipId,
@@ -1020,6 +1193,14 @@ class DisneyLanguagePlayerApp {
     } else if (action === 'toggleChunk') {
       const next = !this.settings.get().chunkEnabled;
       this.settings.update({ chunkEnabled: next });
+    } else if (action === 'toggleRhythm') {
+      const next = !this.settings.get().rhythm?.enabled;
+      this.settings.updateRhythm({ enabled: next });
+      if (this.ui && typeof this.ui.showToast === 'function') {
+        this.ui.showToast(
+          next ? t('toastRhythmOn', null, 'Rhythm Mode ON') : t('toastRhythmOff', null, 'Rhythm Mode OFF')
+        );
+      }
     } else if (action === 'togglePrimaryHide') {
       this.handleToggleSubtitleHide('primary');
     } else if (action === 'toggleSecondaryHide') {
@@ -1106,8 +1287,10 @@ class DisneyLanguagePlayerApp {
   async handleToggleBookmarkFilter() {
     if (this._bookmarkFilterActive) {
       this._bookmarkFilterActive = false;
-      this._anchoredCueId = null;
-      this._anchorExpiry = 0;
+      this._clearSeekAnchor();
+      this._rhythmRepeatCue = null;
+      this._rhythmRepeatLanded = false;
+      this._rhythmTrackSig = '';
       this._cancelBookmarkClipPlayback();
       this._pushStateToSidePanel();
       if (this.ui && typeof this.ui.showToast === 'function') {
@@ -1132,8 +1315,7 @@ class DisneyLanguagePlayerApp {
     }
 
     this._bookmarkFilterActive = true;
-    this._anchoredCueId = null;
-    this._anchorExpiry = 0;
+    this._clearSeekAnchor();
     this._pushStateToSidePanel();
     if (this.ui && typeof this.ui.showToast === 'function') {
       const starredCount = primaryCues.reduce(
@@ -1278,11 +1460,12 @@ class DisneyLanguagePlayerApp {
   async seekToCue(cue) {
     if (!cue || !Number.isFinite(cue.start)) return;
     this._cancelBookmarkClipPlayback();
+    this._rhythmRepeatCue = null;
+    this._rhythmRepeatLanded = false;
     if (this.ui && typeof this.ui.dismissChunkHover === 'function') {
       this.ui.dismissChunkHover({ resume: false });
     }
-    this._anchoredCueId = cue.id;
-    this._anchorExpiry = Date.now() + 2500;
+    this._setSeekAnchor(cue);
     const res = await this.clock.seek(cue.start, { cueId: cue.id });
     log(`Seek cue -> ${cue.start.toFixed(2)}s (${res.status})`, cue.text.slice(0, 40));
   }
@@ -1309,8 +1492,9 @@ class DisneyLanguagePlayerApp {
 
     this._activeClipStop = tracker;
     this._lastFinishedBookmarkClip = null;
-    this._anchoredCueId = cue.id || null;
-    this._anchorExpiry = Date.now() + 2500;
+    this._rhythmRepeatCue = null;
+    this._rhythmRepeatLanded = false;
+    this._setSeekAnchor(cue);
 
     const res = await this.clock.seek(cue.start, {
       cueId: cue.id || null,
@@ -2321,8 +2505,13 @@ class DisneyLanguagePlayerApp {
     if (!tracker) return;
     this._activeClipStop = tracker;
     this._lastFinishedBookmarkClip = null;
-    this._anchoredCueId = clip.id || clip.cueId || null;
-    this._anchorExpiry = Date.now() + 2500;
+    this._rhythmRepeatCue = null;
+    this._rhythmRepeatLanded = false;
+    this._setSeekAnchor({
+      id: clip.id || clip.cueId || null,
+      start: clip.start,
+      end: clip.end,
+    });
 
     const res = await this.clock.seek(clip.start, {
       cueId: clip.cueId || null,
@@ -2358,7 +2547,7 @@ class DisneyLanguagePlayerApp {
 
     const now = Date.now();
     const time = this.clock.getTime();
-    const activeAnchor = now <= this._anchorExpiry ? this._anchoredCueId : null;
+    const activeAnchor = this._resolveActiveSeekAnchor(primaryCues, time, now);
 
     // When Bookmark Filter is ON, navigate strictly within bookmarked cues (playing each clip once & pausing)
     if (this._bookmarkFilterActive) {
@@ -2388,8 +2577,15 @@ class DisneyLanguagePlayerApp {
     const cue = targetCue(primaryCues, time, activeAnchor, direction);
     if (!cue) return;
 
-    this._anchoredCueId = cue.id;
-    this._anchorExpiry = now + 2500;
+    this._setSeekAnchor(cue, now);
+    if (direction === 'previous' || direction === 'repeat' || direction === 'next') {
+      this._rhythmRepeatCue = { id: cue.id, start: cue.start, end: cue.end };
+      this._rhythmRepeatSetAt = now;
+      this._rhythmRepeatLanded = false;
+    } else {
+      this._rhythmRepeatCue = null;
+      this._rhythmRepeatLanded = false;
+    }
 
     const res = await this.clock.seek(cue.start, { cueId: cue.id });
     log(

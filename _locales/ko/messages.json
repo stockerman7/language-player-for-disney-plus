@@ -1027,5 +1027,68 @@
   },
   "subListSizeLarge": {
     "message": "크게"
+  },
+  "slotRhythm": {
+    "message": "리듬"
+  },
+  "rhythmHeaderTag": {
+    "message": "RHYTHM"
+  },
+  "rhythmToggleAria": {
+    "message": "리듬 및 강세 시각화 켜기/끄기"
+  },
+  "rhythmModeLabel": {
+    "message": "동작 방식"
+  },
+  "rhythmModeAlways": {
+    "message": "항상 펄스"
+  },
+  "rhythmModeRepeatPulse": {
+    "message": "반복 시 펄스"
+  },
+  "rhythmModeRepeatOnly": {
+    "message": "반복 시만"
+  },
+  "rhythmModeHintAlways": {
+    "message": "평소에도 강세 단어에 박스와 미세 펄스를 상시 적용합니다."
+  },
+  "rhythmModeHintRepeatPulse": {
+    "message": "평소엔 크기 변화 없는 박스 글라이드, 자막 이동·반복(, / .) 또는 문장 클릭 1회 재생 시 미세 펄스로 자동 전환됩니다."
+  },
+  "rhythmModeHintRepeatOnly": {
+    "message": "평소엔 숨기고, 자막 이동·반복(, / .) 또는 문장 클릭 1회 재생 시에만 미세 펄스를 표시합니다."
+  },
+  "rhythmPulseScaleLabel": {
+    "message": "미세 펄스 강도"
+  },
+  "rhythmUnstressedOpacityLabel": {
+    "message": "비강세 단어 투명도"
+  },
+  "rhythmBoxOpacityLabel": {
+    "message": "박스 강조 불투명도"
+  },
+  "rhythmTimingOffsetLabel": {
+    "message": "타이밍 미세 보정"
+  },
+  "rhythmOffsetEarlier": {
+    "message": "앞당김"
+  },
+  "rhythmOffsetLater": {
+    "message": "늦춤"
+  },
+  "rhythmResetBtn": {
+    "message": "기본값으로 초기화"
+  },
+  "hkGroupRhythm": {
+    "message": "리듬"
+  },
+  "hkToggleRhythm": {
+    "message": "리듬 모드 On/Off"
+  },
+  "toastRhythmOn": {
+    "message": "리듬 모드 ON"
+  },
+  "toastRhythmOff": {
+    "message": "리듬 모드 OFF"
   }
 }

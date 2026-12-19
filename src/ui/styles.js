@@ -304,6 +304,62 @@ export function getStyles() {
       opacity: 0.85;
     }
 
+    /* ============ Rhythm & Prosody Visualization (Zero-Reflow Transform Only) ============ */
+    .dlp-sub-layer.is-rhythm-clickable {
+      pointer-events: auto;
+      z-index: 20;
+    }
+
+    .dlp-sub-layer.is-rhythm-clickable .dlp-sub-text {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    /* Lightweight inline-block word span (no permanent will-change or ::before layer bloat) */
+    .dlp-sub-token.is-rhythm-word {
+      display: inline-block;
+      line-height: normal;
+      transform-origin: center 65%;
+      border-radius: 4px;
+      transition:
+        background-color 95ms ease-out,
+        opacity 95ms ease-out,
+        transform 95ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 95ms ease;
+    }
+
+    .dlp-sub-layer.is-rhythm-active .dlp-sub-token.is-rhythm-word.is-stress-unstressed:not(.is-hover-active) {
+      opacity: var(--dlp-rhythm-unstressed-opacity, 0.62);
+    }
+
+    /* Unified borderless mint highlight matching chunk hover (minus the solid underline) */
+    .dlp-sub-layer.is-rhythm-active .dlp-sub-token.is-rhythm-word.is-stress-primary.is-active-beat:not(.is-hover-active) {
+      background-color: rgba(20, 184, 166, var(--dlp-rhythm-box-alpha, 0.26));
+    }
+
+    .dlp-sub-layer.is-rhythm-active .dlp-sub-token.is-rhythm-word.is-stress-secondary.is-active-beat:not(.is-hover-active) {
+      background-color: rgba(20, 184, 166, var(--dlp-rhythm-box-alpha-secondary, 0.16));
+    }
+
+    /* Mode C micro-pulse: strictly GPU transform: scale() on the single active word — zero reflow */
+    .dlp-sub-layer.is-rhythm-active.is-rhythm-pulse:not(.is-rhythm-hover-paused) .dlp-sub-token.is-rhythm-word.is-stress-primary.is-active-beat:not(.is-hover-active) {
+      transform: scale(var(--dlp-rhythm-scale, 1.05));
+    }
+
+    .dlp-sub-layer.is-rhythm-active.is-rhythm-pulse:not(.is-rhythm-hover-paused) .dlp-sub-token.is-rhythm-word.is-stress-secondary.is-active-beat:not(.is-hover-active) {
+      transform: scale(var(--dlp-rhythm-scale-secondary, 1.0275));
+    }
+
+    /* Pause pulse cleanly and revert to exact inline box while hovering a chunk so multi-word joins have zero notch */
+    .dlp-sub-layer.is-rhythm-hover-paused .dlp-sub-token.is-rhythm-word.is-active-beat {
+      transform: none;
+    }
+
+    .dlp-sub-token.is-rhythm-word.is-hover-active {
+      display: inline;
+      transform: none;
+    }
+
     .dlp-chunk-popup {
       position: fixed;
       z-index: 45;

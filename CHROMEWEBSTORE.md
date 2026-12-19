@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Language Player for Disney+
 
-> Last Updated: 2026-12-19
+> Last Updated: 2026-12-20
 
 ## Store Listing
 
@@ -17,9 +17,9 @@
 Turn Disney+ into a dedicated player for language study, language learning, and shadowing with dual custom subtitles, interactive English chunk lookup, an interactive side panel transcript, subtitle bookmarks, and 0.01-second AI auto-sync.
 
 What's New (Recent Versions):
+- v1.3.4: Added Rhythm & Stress Visualization sub-tab inside Style (`Primary | Secondary | Rhythm`, hotkey `N`) with 3 playback modes (Always Pulse / Pulse on Repeat / Repeat Only), unified borderless mint highlight matching chunk hover (minus underline), zero-reflow micro-pulse, ±0.50s timing fine-offset (negative = earlier, positive = later) with VTT reading-tail cap, fixed-height mode hints, and Reset to Defaults button; hardened subtitle step seeking (`,`, `/`, `.`) with auto-releasing anchors, `event.repeat` throttling, and Side Panel hotkey forwarding; fixed multi-word chunk hover spacing notch.
 - v1.3.3: Eliminated duplicate context menu registration error (`Unchecked runtime.lastError`), hardened Service Worker / content / offscreen async callbacks and AI Sync concurrency mutex against race conditions, clarified English primary / all secondary subtitle language support in store overview, and launched bilingual GitHub Pages user guide (`docs/`).
 - v1.3.2: Instant timeline snap when opening the Side Panel (no 00:00 flash, ResizeObserver layout recovery, parallelized startup IPC, and automatic handling of dialogue gaps & progressive subtitle loading); clearer "Advanced Vocab · Uncommon Words" filter category label.
-- v1.3.1: Preserved 100% of cached chunk analysis across AI Sync / manual sync adjustments (zero API re-calls), eliminated Side Panel chunk underline delay during progressive subtitle loading, fixed Side Panel original timeline indicator on AI Sync toggle, synced [API] sub-tab status dots with header ON/OFF switches, and moved the secondary subtitle toggle bar into the dismissible status stack.
 
 Key Features:
 - Dual & Bilingual Subtitles: Display two subtitle languages at once (combining any subtitle languages provided by Disney+) with independent size, color, font weight, shadow, background opacity, line wrap, and vertical position controls. Drag subtitles directly over the video to place them where you want.
@@ -28,7 +28,8 @@ Key Features:
 - Bilingual UI (English & Korean): Automatically adapts the entire Side Panel, overlays, modals, tooltips, notices, and context menus to Chrome's UI language (`ko` for Korean, `en` default for English and all other locales).
 - Interactive Side Panel Transcript: Follow the full episode subtitle list beside the video with 0.01-second timestamps, a 3-step text size slider, display-only chunk dotted underlines, live footer AI/local chunk stats toggle (`%` ↔ count), centered auto-scroll, soft edge fade, instant click-to-seek, and built-in text search (Cmd+F / Ctrl+F).
 - Subtitle Bookmarks & Shadowing One-Shot Replay: Star useful sentences while watching (press B) and toggle Bookmark Filter (press V) to practice only saved lines. Clicking or stepping through bookmarked lines plays each sentence (including immediately consecutive bookmarked lines) once and pauses cleanly at the end—ideal for shadowing practice.
-- Subtitle-Level Navigation & Custom Hotkeys: Jump to previous, repeat, or next subtitles, toggle AI Chunk Mode (press C), toggle subtitle visibility, nudge subtitle height, and fine-tune sync without interfering with Disney+ default controls. All in-player shortcuts work reliably across English and Korean keyboards and can be customized or disabled in the Hotkeys tab. Global extension shortcuts (Toggle Extension On/Off, Open/Close Side Panel, Run AI Auto-Sync) can also be freely customized anytime at `chrome://extensions/shortcuts`.
+- Rhythm & Prosody Visualization (English Stress Beats): Enable the new Rhythm sub-tab under Style (or press N) to highlight stressed English words in sync with speech using a clean, borderless mint highlight unified with Chunk hover (no reflow, no extra permissions). Choose Always Pulse, Pulse on Repeat (`,`, `/`, `.`, or line click replay), or Repeat Only, fine-tune pulse intensity, unstressed opacity, highlight opacity, and ±0.50s timing offset (`-` earlier / `+` later), and reset defaults anytime.
+- Subtitle-Level Navigation & Custom Hotkeys: Jump to previous, repeat, or next subtitles, toggle AI Chunk Mode (press C), toggle Rhythm Mode (press N), toggle subtitle visibility, nudge subtitle height, and fine-tune sync without interfering with Disney+ default controls. All in-player shortcuts work reliably across English and Korean keyboards and can be customized or disabled in the Hotkeys tab. Global extension shortcuts (Toggle Extension On/Off, Open/Close Side Panel, Run AI Auto-Sync) can also be freely customized anytime at `chrome://extensions/shortcuts`.
 - Precision Manual & Optional AI Auto-Sync: Adjust timing in 0.10s or 0.01s increments, sync a line to the current moment in one click, or enable optional Gemini AI Auto-Sync using your own API key to align subtitles to speech automatically.
 
 How to Use:
@@ -47,9 +48,9 @@ This extension is an independent tool and is not affiliated with, endorsed by, o
 디즈니플러스(디즈니+) 시청 중 영어 공부와 외국어 언어 학습·쉐도잉을 돕는 이중 자막(통합 자막), 영어 청크 호버 사전, 자막 클릭 1회 재생, 사이드 패널 대본, 북마크 구간 반복, 0.01초 정밀 AI 자동 싱크 플레이어입니다.
 
 최근 업데이트 내역:
+- v1.3.4: `[스타일] > [리듬]` 서브 탭 추가(단축키 `N`) — 영어 강세·운율 시각화(항상 펄스 / 반복 시 펄스 / 반복 시만, 청크 호버와 통일된 무테 민트 강조, 리플로우 0px 미세 펄스, `±0.50s` 타이밍 미세 보정 및 VTT 끝 패딩 보정, 설명 영역 높이 고정, 기본값 초기화 버튼); 자막 단위 이동(`,`, `/`, `.`) 앵커 자동 해제·`event.repeat` 중복 방지·사이드 패널 포커스 단축키 전달 강화; 다단어 청크 호버 공백 미세 홈 수정.
 - v1.3.3: 우클릭 이미지 검색 메뉴 중복 등록 오류(`Unchecked runtime.lastError`) 제거 및 서비스 워커·콘텐츠·오프스크린 비동기 콜백/AI 싱크 동시 실행 경합 방어 강화, 스토어 설명에 영어 주 자막·전 언어 보조 자막 지원 범위 명시, GitHub Pages 한/영 시각 사용법 가이드(`docs/`) 공개.
 - v1.3.2: 사이드 패널 열림 즉시 현재 재생 위치 자막으로 바로 이동하도록 개선 (00:00 첫 프레임 깜빡임 제거, 초기화 IPC 병렬화, 대사 공백·순차 자막 로딩 시 자동 복구); 청크 필터 4번째 항목명을 '고급 어휘 · 생소한 단어'로 직관화.
-- v1.3.1: AI 싱크·수동 싱크 조절 시에도 기존 청크 캐시 100% 유지(API 재호출 0회), 순차 자막 로드 중 사이드 패널 청크 밑줄 지연 제거, AI 싱크 ON/OFF 시 원본 타임라인 표시 오류 수정, [API] 서브 탭 상태 점과 상단 스위치 1:1 연동, '보조 자막 병기' 옵션 바를 닫을 수 있는 알림 스택으로 이동.
 
 주요 기능:
 - 이중 자막(통합 자막) & 자유 스타일: Disney+가 제공하는 모든 언어를 주 자막과 보조 자막으로 자유롭게 조합해 동시에 띄우고 크기, 색상, 굵기, 그림자, 배경 투명도, 줄바꿈, 세로 위치를 각각 조절할 수 있습니다. 영상 위에서 자막을 직접 드래그해 배치할 수도 있습니다.
@@ -58,7 +59,8 @@ This extension is an independent tool and is not affiliated with, endorsed by, o
 - 다국어 UI 자동 전환(한국어 / 영어): 크롬 브라우저 언어 설정에 따라 사이드 패널, 재시청 모달, 토스트 알림, 툴팁, 우클릭 메뉴 전체가 한국어 또는 영어(기본)로 자동 전환됩니다.
 - 실시간 사이드 패널 대본 & 검색: 영상 옆 사이드 패널에서 3단계 글자 크기 슬라이더, 청크 점선 밑줄, 하단 AI/로컬 청크 통계(`%` ↔ `개수` 전환), 정중앙 자동 스크롤과 상·하단 부드러운 블러 처리가 적용된 대본을 보며 클릭으로 즉시 이동하고, 검색(`Cmd+F` / `Ctrl+F`)으로 원하는 표현을 바로 찾을 수 있습니다.
 - 자막 북마크 & 쉐도잉 1회 구간 재생: 시청 중 단축키(`B`)나 별표 버튼으로 중요한 표현을 북마크하고, 북마크 필터(`V`)로 모아 복습할 수 있습니다. 북마크 목록에서 대사를 클릭하거나 앞/뒤로 이동하면 바로 이어지는 연속 북마크 대사까지 1회 재생한 뒤 끝에서 자동으로 멈춥니다.
-- 자막 단위 탐색 & 한/영 무관 단축키: 이전/반복/다음 자막 이동, AI 청크 On/Off(`C`), 자막 가리기, 높이 조절, 싱크 조절 단축키가 한/영 입력기 상태와 무관하게 동작하며 `[단축키]` 탭에서 모두 원하는 키로 바꿀 수 있습니다. 또한 **앱 활성화(ON/OFF), 설정 사이드 패널 열기/닫기, AI 자동 싱크 실행** 등 전역 단축키는 크롬 주소창의 **`chrome://extensions/shortcuts`** 에서 자유롭게 설정·변경할 수 있습니다.
+- 영어 리듬(강세·운율) 시각화: `[스타일] > [리듬]` 서브 탭(단축키 `N`)에서 추가 권한·레이아웃 흔들림 없이 발화 강세 단어를 청크 호버와 통일된 무테 민트 박스와 미세 펄스로 강조합니다. `항상 펄스` / `반복 시 펄스`(`,`, `/`, `.`, 클릭 1회 재생) / `반복 시만` 3가지 모드, 강도·비강세 투명도·박스 불투명도·`±0.50s` 타이밍 미세 보정(`-` 앞당김 / `+` 늦춤), `기본값으로 초기화` 버튼을 지원합니다.
+- 자막 단위 탐색 & 한/영 무관 단축키: 이전/반복/다음 자막 이동, AI 청크 On/Off(`C`), 리듬 모드 On/Off(`N`), 자막 가리기, 높이 조절, 싱크 조절 단축키가 한/영 입력기 상태와 무관하게 동작하며 `[단축키]` 탭에서 모두 원하는 키로 바꿀 수 있습니다. 또한 **앱 활성화(ON/OFF), 설정 사이드 패널 열기/닫기, AI 자동 싱크 실행** 등 전역 단축키는 크롬 주소창의 **`chrome://extensions/shortcuts`** 에서 자유롭게 설정·변경할 수 있습니다.
 - 수동 싱크 & 선택형 AI 자동 싱크: 0.10초/0.01초 단위 수동 보정은 물론, 본인의 Google Gemini API 키를 등록하면 음성 분석 기반 0.01초 정밀 AI 자동 싱크를 사용할 수 있습니다.
 
 개인정보 및 안내:

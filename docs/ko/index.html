@@ -14,7 +14,7 @@
       <a class="brand" href="./">
         <img class="brand-icon" src="../assets/icon-128.png" alt="Language Player for Disney+" />
         <span>Language Player for Disney+</span>
-        <span class="version-pill">v1.3.3</span>
+        <span class="version-pill">v1.3.4</span>
       </a>
       <nav class="header-nav" aria-label="주요 메뉴">
         <a href="#shortcuts">단축키 배치도</a>
@@ -122,7 +122,7 @@
           <h2>자막 커스텀 &amp; 영상 위 드래그 배치</h2>
           <p class="step-summary">주 자막과 보조 자막의 언어와 디자인을 각각 독립적으로 세밀하게 맞출 수 있습니다.</p>
           <ol class="callout-list">
-            <li><span class="badge-num">1</span><div><strong>주 자막 / 보조 자막 전환</strong> — 상단 탭으로 두 자막 슬롯을 오가며 각각 활성화 상태 점과 함께 설정합니다.</div></li>
+            <li><span class="badge-num">1</span><div><strong>주 자막 / 보조 자막 / 리듬 전환</strong> — 상단 3분할 탭으로 두 자막 슬롯과 영어 리듬 설정을 오가며 각각 활성화 상태 점과 함께 관리합니다.</div></li>
             <li><span class="badge-num">2</span><div><strong>언어 선택</strong> — Disney+가 제공하는 모든 자막 언어를 선택할 수 있으며, 다음 에피소드에서도 선택한 언어가 자동 유지됩니다.</div></li>
             <li><span class="badge-num">3</span><div><strong>세부 스타일 조절</strong> — 크기, 세로 위치, 굵기, 그림자, 배경 투명도, 색상, 줄바꿈(여러 줄/한 줄)을 실시간 반영합니다.</div></li>
             <li><span class="badge-num">4</span><div><strong>화면 위 직접 드래그</strong> — 드래그 모드를 켜면 영상 위에서 자막을 마우스로 위아래로 끌어 겹침 없이 배치할 수 있습니다.</div></li>
@@ -159,10 +159,29 @@
           <p class="step-summary">한/영 입력기 상태와 관계없이 물리 키 코드로 즉시 반응하며, 어긋난 자막도 음성에 맞춰 0.01초 단위로 보정합니다.</p>
           <ol class="callout-list">
             <li><span class="badge-num">1</span><div><strong>자막 단위 탐색</strong> — 이전 자막(<kbd>,</kbd>), 현재 대사 반복(<kbd>/</kbd>), 다음 자막(<kbd>.</kbd>)으로 정밀하게 이동합니다.</div></li>
-            <li><span class="badge-num">2</span><div><strong>북마크 &amp; AI 청크</strong> — 현재 대사 북마크(<kbd>B</kbd>), 북마크 필터 전환(<kbd>V</kbd>), AI 청크 모드(<kbd>C</kbd>)를 빠르게 전환합니다.</div></li>
+            <li><span class="badge-num">2</span><div><strong>북마크 · AI 청크 · 리듬</strong> — 현재 대사 북마크(<kbd>B</kbd>), 북마크 필터 전환(<kbd>V</kbd>), AI 청크 모드(<kbd>C</kbd>), 리듬 모드(<kbd>N</kbd>)를 빠르게 전환합니다.</div></li>
             <li><span class="badge-num">3</span><div><strong>가리기 · 위치 · 수동 싱크</strong> — 주/보조 자막 가리기(<kbd>;</kbd> <kbd>'</kbd>), 높이 조절(<kbd>O</kbd> <kbd>L</kbd>), 0.1초(<kbd>[</kbd> <kbd>]</kbd>)·0.01초(<kbd>-</kbd> <kbd>=</kbd>) 미세 싱크와 초기화(<kbd>\</kbd>)를 지원합니다.</div></li>
             <li><span class="badge-num">4</span><div><strong>0.01초 AI 자동 싱크</strong> — Gemini API 키를 등록해 실행하면 탭 음성 8.5초를 분석해 시작·끝 오차를 자동 정렬하며, 기존 청크 캐시도 100% 그대로 보존됩니다.</div></li>
             <li><span class="badge-num">5</span><div><strong>크롬 전역 단축키</strong> — <code>chrome://extensions/shortcuts</code>에서 앱 ON/OFF, 사이드 패널 열기/닫기, AI 자동 싱크 단축키를 자유롭게 변경할 수 있습니다.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 7단계 -->
+      <section class="step-section" id="step-7">
+        <div class="step-visual" data-zoom="../assets/ko/guide-07-rhythm-prosody.png">
+          <img src="../assets/ko/guide-07-rhythm-prosody.png" alt="스타일 탭 내 리듬(강세·운율) 시각화 설정 및 미리보기" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">7단계 · 리듬 (강세·운율)</span>
+          <h2>강세 단어 강조 &amp; 미세 펄스</h2>
+          <p class="step-summary">추가 권한이나 레이아웃 흔들림 없이 청크 호버와 통일된 무테 민트 박스로 영어 발화 리듬을 한눈에 따라갑니다.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>3분할 서브 탭 &amp; 단축키</strong> — <code>스타일</code> 탭의 <code>리듬</code>에서 켜거나 시청 중 <kbd>N</kbd> 키로 즉시 ON/OFF 전환할 수 있습니다.</div></li>
+            <li><span class="badge-num">2</span><div><strong>3가지 동작 방식</strong> — <code>항상 펄스</code>, <code>반복 시 펄스</code>(평소 글라이드, <kbd>,</kbd>/<kbd>/</kbd>/<kbd>.</kbd> 이동·반복 및 클릭 1회 재생 시 펄스), <code>반복 시만</code> 중 선택합니다.</div></li>
+            <li><span class="badge-num">3</span><div><strong>세부 슬라이더 &amp; 타이밍 보정</strong> — 펄스 강도(<code>1.00×~1.08×</code>), 비강세 투명도, 박스 불투명도, <code>±0.50s</code> 타이밍 미세 보정(<code>-</code> 앞당김 / <code>+</code> 늦춤)을 조절합니다.</div></li>
+            <li><span class="badge-num">4</span><div><strong>청크 호버 통일 디자인</strong> — 청크 호버에서 굵은 밑줄만 뺀 무테 민트 채움으로 통일되며, AI 청크 점선 밑줄·호버 팝업(호버 중 펄스 정지)과 자연스럽게 공존합니다.</div></li>
+            <li><span class="badge-num">5</span><div><strong>기본값으로 초기화</strong> — 현재 ON/OFF 상태는 유지한 채 5가지 세부 설정만 한 번에 기본값으로 되돌립니다.</div></li>
           </ol>
         </div>
       </section>

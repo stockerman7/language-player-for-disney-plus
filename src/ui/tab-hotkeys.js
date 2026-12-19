@@ -28,6 +28,12 @@ function getActionGroups() {
       ],
     },
     {
+      heading: t('hkGroupRhythm', undefined, 'Rhythm'),
+      items: [
+        { key: 'toggleRhythm', label: t('hkToggleRhythm', undefined, 'Rhythm Mode On/Off') },
+      ],
+    },
+    {
       heading: t('hkGroupHide', undefined, 'Hide Subtitles'),
       items: [
         { key: 'togglePrimaryHide', label: t('hkHidePrimary', undefined, 'Hide primary subtitle On/Off') },

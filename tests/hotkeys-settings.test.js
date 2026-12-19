@@ -128,6 +128,55 @@ test('HotkeyManager intercepts ONLY the 3 enabled hotkeys by event.code and neve
   assert.equal(actions.length, 14);
 });
 
+test('HotkeyManager blocks event.repeat on toggles and throttles rapid OS repeat on seek keys to prevent 2-cue skips', () => {
+  let fakeNow = 1000;
+  const actions = [];
+  const target = createFakeTarget();
+  const mgr = new HotkeyManager({
+    getHotkeys: () => DEFAULT_HOTKEYS,
+    isActive: () => true,
+    onAction: (action) => actions.push(action),
+    now: () => fakeNow,
+  });
+  mgr.attach(target);
+
+  // Initial press on Period (next) fires immediately
+  target.dispatch(makeKeyEvent('Period', { repeat: false }));
+  assert.equal(actions.length, 1);
+
+  // Queued OS repeat within 220ms (e.g. during a video decode frame hitch) is intercepted but suppressed
+  fakeNow += 80;
+  const burstRepeat = makeKeyEvent('Period', { repeat: true });
+  target.dispatch(burstRepeat);
+  assert.equal(burstRepeat.prevented, true);
+  assert.equal(actions.length, 1);
+
+  // Deliberate key hold past 220ms steps cleanly
+  fakeNow += 160;
+  target.dispatch(makeKeyEvent('Period', { repeat: true }));
+  assert.equal(actions.length, 2);
+
+  // Distinct non-repeat taps always fire immediately with zero throttle delay
+  fakeNow += 40;
+  target.dispatch(makeKeyEvent('Period', { repeat: false }));
+  assert.equal(actions.length, 3);
+
+  // Toggle hotkeys never re-fire on event.repeat regardless of hold duration
+  target.dispatch(makeKeyEvent('Semicolon', { repeat: false }));
+  fakeNow += 500;
+  const repeatToggle = makeKeyEvent('Semicolon', { repeat: true });
+  target.dispatch(repeatToggle);
+  assert.equal(repeatToggle.prevented, true);
+
+  // Rhythm On/Off default hotkey (KeyN) triggers once and ignores key-hold repeat
+  target.dispatch(makeKeyEvent('KeyN', { repeat: false }));
+  fakeNow += 500;
+  const repeatRhythm = makeKeyEvent('KeyN', { repeat: true });
+  target.dispatch(repeatRhythm);
+  assert.equal(repeatRhythm.prevented, true);
+  assert.deepEqual(actions, ['next', 'next', 'next', 'togglePrimaryHide', 'toggleRhythm']);
+});
+
 test('Settings sanitization clamps ranges, normalizes HEX, and formats key codes', () => {
   const sanitized = sanitizeSettings({
     primary: {

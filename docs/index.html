@@ -14,7 +14,7 @@
       <a class="brand" href="./">
         <img class="brand-icon" src="assets/icon-128.png" alt="Language Player for Disney+" />
         <span>Language Player for Disney+</span>
-        <span class="version-pill">v1.3.3</span>
+        <span class="version-pill">v1.3.4</span>
       </a>
       <nav class="header-nav" aria-label="Primary navigation">
         <a href="#shortcuts">Shortcuts</a>
@@ -122,7 +122,7 @@
           <h2>Independent Style &amp; On-Screen Dragging</h2>
           <p class="step-summary">Customize Primary and Secondary subtitles separately with automatic overlap prevention.</p>
           <ol class="callout-list">
-            <li><span class="badge-num">1</span><div><strong>Primary / Secondary Switcher</strong> — Configure each subtitle track independently with live active-status dots.</div></li>
+            <li><span class="badge-num">1</span><div><strong>Primary / Secondary / Rhythm Switcher</strong> — Configure each subtitle track and English Rhythm visualization independently with live active-status dots.</div></li>
             <li><span class="badge-num">2</span><div><strong>Language Dropdown</strong> — Pick any language offered by Disney+ (your choice persists across episodes).</div></li>
             <li><span class="badge-num">3</span><div><strong>Typography &amp; Box Controls</strong> — Fine-tune size, vertical height, weight, shadow intensity, background opacity, text color, and multi/single-line wrapping.</div></li>
             <li><span class="badge-num">4</span><div><strong>Drag on Video</strong> — Toggle drag mode to move subtitles smoothly right over the player without vertical collisions.</div></li>
@@ -159,10 +159,29 @@
           <p class="step-summary">Operate every subtitle control by keyboard regardless of input language, and align mistimed tracks to spoken audio.</p>
           <ol class="callout-list">
             <li><span class="badge-num">1</span><div><strong>Subtitle Navigation</strong> — Jump to previous (<kbd>,</kbd>), repeat (<kbd>/</kbd>), or next (<kbd>.</kbd>) subtitles cleanly.</div></li>
-            <li><span class="badge-num">2</span><div><strong>Bookmarks &amp; AI Chunk</strong> — Star lines (<kbd>B</kbd>), toggle Bookmark-only shadowing mode (<kbd>V</kbd>), or toggle AI Chunk Mode (<kbd>C</kbd>).</div></li>
+            <li><span class="badge-num">2</span><div><strong>Bookmarks, AI Chunk &amp; Rhythm</strong> — Star lines (<kbd>B</kbd>), toggle Bookmark-only shadowing mode (<kbd>V</kbd>), toggle AI Chunk Mode (<kbd>C</kbd>), or toggle Rhythm Mode (<kbd>N</kbd>).</div></li>
             <li><span class="badge-num">3</span><div><strong>Hide, Position &amp; Manual Sync</strong> — Hide subtitles (<kbd>;</kbd> <kbd>'</kbd>), adjust height (<kbd>O</kbd> <kbd>L</kbd>), or nudge sync in 0.1s (<kbd>[</kbd> <kbd>]</kbd>) and 0.01s (<kbd>-</kbd> <kbd>=</kbd>) steps.</div></li>
             <li><span class="badge-num">4</span><div><strong>0.01s AI Auto-Sync</strong> — Samples 8.5s of tab audio with your own Gemini API key to align subtitles automatically while preserving 100% of cached chunks.</div></li>
             <li><span class="badge-num">5</span><div><strong>Global Chrome Shortcuts</strong> — Customize global extension toggles at <code>chrome://extensions/shortcuts</code>.</div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Step 7 -->
+      <section class="step-section" id="step-7">
+        <div class="step-visual" data-zoom="assets/en/guide-07-rhythm-prosody.png">
+          <img src="assets/en/guide-07-rhythm-prosody.png" alt="Rhythm prosody visualization tab and subtitle highlight preview" />
+        </div>
+        <div class="step-body">
+          <span class="step-label">Step 7 · Rhythm &amp; Stress</span>
+          <h2>English Stress Highlight &amp; Micro-Pulse</h2>
+          <p class="step-summary">Visualize spoken English rhythm directly on your primary subtitles with zero layout shift and unified mint highlights matching Chunk hover.</p>
+          <ol class="callout-list">
+            <li><span class="badge-num">1</span><div><strong>3-Way Style Sub-Tab &amp; Hotkey</strong> — Open the <code>Rhythm</code> sub-tab inside <code>Style</code> or toggle anytime with <kbd>N</kbd>. Zero extra permissions or external libraries.</div></li>
+            <li><span class="badge-num">2</span><div><strong>3 Playback Modes</strong> — Pick <code>Always Pulse</code>, <code>Pulse on Repeat</code> (glides normally, pulses on <kbd>,</kbd>/<kbd>/</kbd>/<kbd>.</kbd> or click replay), or <code>Repeat Only</code>.</div></li>
+            <li><span class="badge-num">3</span><div><strong>Fine-Tuning &amp; Offset</strong> — Adjust pulse intensity (<code>1.00×–1.08×</code>), unstressed opacity, highlight opacity, and <code>±0.50s</code> timing offset (<code>-</code> earlier / <code>+</code> later) with automatic VTT tail-padding caps.</div></li>
+            <li><span class="badge-num">4</span><div><strong>Unified Borderless Mint Highlight</strong> — Shares the exact borderless mint fill of Chunk hover (minus the solid underline) and coexists cleanly with AI Chunk dotted underlines and hover popups.</div></li>
+            <li><span class="badge-num">5</span><div><strong>Reset to Defaults</strong> — Restore all 5 rhythm parameters in one click while keeping your current ON/OFF toggle intact.</div></li>
           </ol>
         </div>
       </section>
