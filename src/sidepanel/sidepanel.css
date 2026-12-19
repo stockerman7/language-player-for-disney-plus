@@ -1841,6 +1841,13 @@ html, body {
 }
 
 /* ============ [Style] > [Rhythm] Sub-tab Controls ============ */
+.dlp-rhythm-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .dlp-rhythm-controls {
   display: flex;
   flex-direction: column;
@@ -1858,13 +1865,13 @@ html, body {
 }
 
 .dlp-rhythm-paused-note {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--warn);
-  background: rgba(251, 191, 36, 0.1);
+  background: rgba(251, 191, 36, 0.09);
   border: 1px solid rgba(251, 191, 36, 0.28);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: 10px;
+  padding: 11px 13px;
   word-break: keep-all;
 }
 

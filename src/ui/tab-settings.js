@@ -338,8 +338,11 @@ export class SettingsTab {
   }
 
   _buildRhythmCard() {
-    const root = document.createElement('section');
-    root.className = 'dlp-card dlp-style-card';
+    const viewWrap = document.createElement('div');
+    viewWrap.className = 'dlp-rhythm-view';
+
+    const card = document.createElement('section');
+    card.className = 'dlp-card dlp-style-card';
 
     // 1. Header: "리듬 RHYTHM" + Master ON/OFF switch
     const header = document.createElement('div');
@@ -488,10 +491,12 @@ export class SettingsTab {
       footer
     );
 
-    root.append(header, pausedNote, controls);
+    card.append(header, controls);
+    viewWrap.append(card, pausedNote);
 
     return {
-      root,
+      root: viewWrap,
+      card,
       pausedNote,
       controls,
       stateLabel,
