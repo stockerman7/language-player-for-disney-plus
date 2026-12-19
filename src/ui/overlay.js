@@ -187,6 +187,7 @@ export class SubtitleOverlay {
         this._settings.enabled !== false &&
         this._getRhythmSettings().enabled &&
         !this._dragSlot &&
+        this._settings.primary?.language !== 'none' &&
         !this._settings.primary?.hidden &&
         this._primaryIsEnglish
     );

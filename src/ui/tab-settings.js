@@ -375,6 +375,10 @@ export class SettingsTab {
     switchWrap.append(stateLabel, enabledSwitch);
     header.append(titleWrap, switchWrap);
 
+    const pausedNote = document.createElement('div');
+    pausedNote.className = 'dlp-rhythm-paused-note';
+    pausedNote.style.display = 'none';
+
     const controls = document.createElement('div');
     controls.className = 'dlp-rhythm-controls';
 
@@ -484,10 +488,11 @@ export class SettingsTab {
       footer
     );
 
-    root.append(header, controls);
+    root.append(header, pausedNote, controls);
 
     return {
       root,
+      pausedNote,
       controls,
       stateLabel,
       enabledSwitch,
@@ -548,36 +553,71 @@ export class SettingsTab {
 
     this._syncCard('primary', settings.primary, adapterState.primary, dragSlot === 'primary');
     this._syncCard('secondary', settings.secondary, adapterState.secondary, dragSlot === 'secondary');
-    this._syncRhythmCard(settings.rhythm || DEFAULT_RHYTHM);
+    this._syncRhythmCard(settings.rhythm || DEFAULT_RHYTHM, settings.primary);
     this._syncSubtabDot('primary', settings.primary);
     this._syncSubtabDot('secondary', settings.secondary);
-    this._syncRhythmSubtabDot(settings.rhythm || DEFAULT_RHYTHM);
+    this._syncRhythmSubtabDot(settings.rhythm || DEFAULT_RHYTHM, settings.primary);
   }
 
-  _syncRhythmSubtabDot(cfg) {
+  _syncRhythmSubtabDot(cfg, primaryCfg) {
     const dot = this._subtabDots.rhythm;
     const btn = this._subtabBtns.rhythm;
     if (!dot || !btn || !cfg) return;
     const isEnabled = Boolean(cfg.enabled);
-    dot.classList.toggle('is-on', isEnabled);
-    dot.classList.remove('is-hidden');
+    const primaryOff = !primaryCfg || primaryCfg.language === 'none';
+    const primaryHidden = !primaryOff && Boolean(primaryCfg.hidden);
+    const primaryVisible = !primaryOff && !primaryHidden;
+
+    dot.classList.toggle('is-on', isEnabled && primaryVisible);
+    dot.classList.toggle('is-hidden', isEnabled && primaryHidden);
+
     const label = t('slotRhythm', undefined, 'Rhythm');
-    btn.title = isEnabled
-      ? t('styleStatusShown', [label], '$1 · Visible')
-      : t('styleStatusOff', [label], '$1 · Off');
+    if (!isEnabled) {
+      btn.title = t('styleStatusOff', [label], '$1 · Off');
+    } else if (primaryOff) {
+      btn.title = t('rhythmStatusPausedOff', [label], '$1 · Inactive (Primary off)');
+    } else if (primaryHidden) {
+      btn.title = t('rhythmStatusPausedHidden', [label], '$1 · Paused (Primary hidden)');
+    } else {
+      btn.title = t('styleStatusShown', [label], '$1 · Visible');
+    }
   }
 
-  _syncRhythmCard(cfg) {
+  _syncRhythmCard(cfg, primaryCfg) {
     const c = this._rhythmCard;
     if (!c || !cfg) return;
     const isEnabled = Boolean(cfg.enabled);
+    const primaryOff = !primaryCfg || primaryCfg.language === 'none';
+    const primaryHidden = !primaryOff && Boolean(primaryCfg.hidden);
+    const primaryVisible = !primaryOff && !primaryHidden;
+    const blocked = !primaryVisible;
+
     c.enabledSwitch.setAttribute('aria-checked', String(isEnabled));
     c.stateLabel.textContent = isEnabled ? 'ON' : 'OFF';
-    c.controls.classList.toggle('is-dimmed', !isEnabled);
+    c.controls.classList.toggle('is-dimmed', !isEnabled || blocked);
+    c.controls.classList.toggle('is-blocked', blocked);
+
+    if (blocked) {
+      c.pausedNote.style.display = '';
+      c.pausedNote.textContent = primaryOff
+        ? t(
+            'rhythmPausedOffNote',
+            undefined,
+            'Primary subtitle is off. Rhythm will activate automatically when enabled.'
+          )
+        : t(
+            'rhythmPausedHiddenNote',
+            undefined,
+            'Primary subtitle is hidden. Rhythm is paused and resumes when shown.'
+          );
+    } else {
+      c.pausedNote.style.display = 'none';
+    }
 
     const mode = cfg.mode || DEFAULT_RHYTHM.mode;
     for (const [id, btn] of Object.entries(c.modeButtons)) {
       btn.classList.toggle('is-active', id === mode);
+      btn.disabled = blocked;
     }
     if (mode === 'always') {
       c.modeHint.textContent = t(
@@ -601,18 +641,22 @@ export class SettingsTab {
 
     const pulseScale = Number(cfg.pulseScale ?? DEFAULT_RHYTHM.pulseScale);
     c.pulseSlider.value = String(pulseScale);
+    c.pulseSlider.disabled = blocked;
     c.pulseVal.textContent = `${pulseScale.toFixed(2)}×`;
 
     const unstressedOpacity = Number(cfg.unstressedOpacity ?? DEFAULT_RHYTHM.unstressedOpacity);
     c.unstressedSlider.value = String(unstressedOpacity);
+    c.unstressedSlider.disabled = blocked;
     c.unstressedVal.textContent = `${unstressedOpacity}%`;
 
     const boxOpacity = Number(cfg.boxOpacity ?? DEFAULT_RHYTHM.boxOpacity);
     c.boxSlider.value = String(boxOpacity);
+    c.boxSlider.disabled = blocked;
     c.boxVal.textContent = `${boxOpacity}%`;
 
     const timingOffset = Number(cfg.timingOffset ?? DEFAULT_RHYTHM.timingOffset);
     c.offsetSlider.value = String(timingOffset);
+    c.offsetSlider.disabled = blocked;
     c.offsetVal.textContent = formatSignedSeconds(timingOffset);
 
     const isDefault =
@@ -621,7 +665,7 @@ export class SettingsTab {
       unstressedOpacity === DEFAULT_RHYTHM.unstressedOpacity &&
       boxOpacity === DEFAULT_RHYTHM.boxOpacity &&
       Math.abs(timingOffset - DEFAULT_RHYTHM.timingOffset) < 0.005;
-    c.resetBtn.disabled = isDefault;
+    c.resetBtn.disabled = blocked || isDefault;
   }
 
   _syncSubtabDot(slot, cfg) {

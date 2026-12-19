@@ -1850,7 +1850,22 @@ html, body {
 }
 
 .dlp-rhythm-controls.is-dimmed {
-  opacity: 0.56;
+  opacity: 0.52;
+}
+
+.dlp-rhythm-controls.is-blocked {
+  pointer-events: none;
+}
+
+.dlp-rhythm-paused-note {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--warn);
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: keep-all;
 }
 
 .dlp-rhythm-hint {

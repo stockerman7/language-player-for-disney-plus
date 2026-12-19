@@ -1088,7 +1088,22 @@
   "toastRhythmOn": {
     "message": "Rhythm Mode ON"
   },
+  "toastRhythmOnWaiting": {
+    "message": "Rhythm Mode ON (activates when primary subtitle is visible)"
+  },
   "toastRhythmOff": {
     "message": "Rhythm Mode OFF"
+  },
+  "rhythmStatusPausedOff": {
+    "message": "$1 · Inactive (Primary off)"
+  },
+  "rhythmStatusPausedHidden": {
+    "message": "$1 · Paused (Primary hidden)"
+  },
+  "rhythmPausedOffNote": {
+    "message": "Primary subtitle is off. Rhythm will activate automatically when enabled."
+  },
+  "rhythmPausedHiddenNote": {
+    "message": "Primary subtitle is hidden. Rhythm is paused and resumes when shown."
   }
 }

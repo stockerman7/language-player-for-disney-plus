@@ -1194,11 +1194,21 @@ class DisneyLanguagePlayerApp {
       const next = !this.settings.get().chunkEnabled;
       this.settings.update({ chunkEnabled: next });
     } else if (action === 'toggleRhythm') {
-      const next = !this.settings.get().rhythm?.enabled;
+      const s = this.settings.get();
+      const next = !s.rhythm?.enabled;
       this.settings.updateRhythm({ enabled: next });
       if (this.ui && typeof this.ui.showToast === 'function') {
+        const primaryVisible = s.primary?.language !== 'none' && !s.primary?.hidden;
         this.ui.showToast(
-          next ? t('toastRhythmOn', null, 'Rhythm Mode ON') : t('toastRhythmOff', null, 'Rhythm Mode OFF')
+          next
+            ? primaryVisible
+              ? t('toastRhythmOn', null, 'Rhythm Mode ON')
+              : t(
+                  'toastRhythmOnWaiting',
+                  null,
+                  'Rhythm Mode ON (activates when primary subtitle is visible)'
+                )
+            : t('toastRhythmOff', null, 'Rhythm Mode OFF')
         );
       }
     } else if (action === 'togglePrimaryHide') {

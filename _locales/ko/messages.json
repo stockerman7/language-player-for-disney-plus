@@ -1088,7 +1088,22 @@
   "toastRhythmOn": {
     "message": "리듬 모드 ON"
   },
+  "toastRhythmOnWaiting": {
+    "message": "리듬 모드 ON (주 자막을 켜면 자동 적용됩니다)"
+  },
   "toastRhythmOff": {
     "message": "리듬 모드 OFF"
+  },
+  "rhythmStatusPausedOff": {
+    "message": "$1 · 비활성 (주 자막 꺼짐)"
+  },
+  "rhythmStatusPausedHidden": {
+    "message": "$1 · 일시 중지 (주 자막 가림)"
+  },
+  "rhythmPausedOffNote": {
+    "message": "주 자막이 꺼져 있어 리듬이 비활성화되어 있습니다. 주 자막을 켜면 자동 복귀합니다."
+  },
+  "rhythmPausedHiddenNote": {
+    "message": "주 자막이 가려져 있어 리듬이 일시 중지되었습니다. 자막을 다시 표시하면 자동 복귀합니다."
   }
 }
