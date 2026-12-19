@@ -52,12 +52,20 @@ async function captureTabAudioClip(streamId, durationMs = DEFAULT_CAPTURE_DURATI
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.type !== 'DLP_OFFSCREEN_CAPTURE_AUDIO') return;
   (async () => {
-    const result = await captureTabAudioClip(
-      message.streamId,
-      message.durationMs || DEFAULT_CAPTURE_DURATION_MS,
-      typeof message.tabId === 'number' ? message.tabId : null
-    );
-    sendResponse(result);
+    try {
+      const result = await captureTabAudioClip(
+        message.streamId,
+        message.durationMs || DEFAULT_CAPTURE_DURATION_MS,
+        typeof message.tabId === 'number' ? message.tabId : null
+      );
+      sendResponse(result);
+    } catch (err) {
+      try {
+        sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+      } catch {
+        // Ignore closed channel
+      }
+    }
   })();
   return true;
 });

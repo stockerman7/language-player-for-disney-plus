@@ -23,6 +23,16 @@ const OFFSCREEN_PATH = 'src/offscreen/offscreen.html';
 const CAPTURE_DURATION_MS = 8500;
 const offscreenExactStartTimes = new Map(); // tabId -> Promise<number|null>
 const chunkAbortControllers = new Map(); // tabId -> Set<AbortController>
+let contextMenuRegisterChain = Promise.resolve();
+let aiSyncInFlight = false;
+
+function safeSendResponse(sendResponse, payload) {
+  try {
+    sendResponse(payload);
+  } catch {
+    // Sender tab/panel closed before async response completed
+  }
+}
 
 function abortChunkControllersForTab(tabId) {
   const set = chunkAbortControllers.get(tabId);
@@ -100,11 +110,15 @@ async function openChunkSearchTab({ url, searchTabMode = 'reuse', sourceTab = nu
     }
   }
 
-  let created;
+  let created = null;
   try {
     created = await chrome.tabs.create(createProps);
   } catch {
-    created = await chrome.tabs.create({ url: safeUrl, active: true });
+    try {
+      created = await chrome.tabs.create({ url: safeUrl, active: true });
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
   }
 
   if (searchTabMode === 'reuse' && created && typeof created.id === 'number') {
@@ -253,9 +267,13 @@ chrome.commands.onCommand.addListener((command, tab) => {
       }
     } else {
       (async () => {
-        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (activeTab && typeof activeTab.id === 'number' && isDisneyUrl(activeTab.url)) {
-          await toggleSidePanelForTab(activeTab.id, activeTab.url);
+        try {
+          const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (activeTab && typeof activeTab.id === 'number' && isDisneyUrl(activeTab.url)) {
+            await toggleSidePanelForTab(activeTab.id, activeTab.url);
+          }
+        } catch {
+          // Ignore closed tab or transient query errors
         }
       })();
     }
@@ -263,12 +281,16 @@ chrome.commands.onCommand.addListener((command, tab) => {
   }
   if (command === COMMAND_RUN_AI_SYNC) {
     (async () => {
-      const targetTab =
-        tab && typeof tab.id === 'number'
-          ? tab
-          : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-      if (targetTab && typeof targetTab.id === 'number' && isDisneyUrl(targetTab.url)) {
-        await runAiAutoSync(targetTab.id);
+      try {
+        const targetTab =
+          tab && typeof tab.id === 'number'
+            ? tab
+            : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+        if (targetTab && typeof targetTab.id === 'number' && isDisneyUrl(targetTab.url)) {
+          await runAiAutoSync(targetTab.id);
+        }
+      } catch {
+        // Ignore transient tab query errors
       }
     })();
   }
@@ -345,7 +367,10 @@ function toggleSidePanelForTab(tabId, url) {
 
   // Ensure tabId is enabled and call chrome.sidePanel.open({ tabId }) synchronously (no await!) to preserve user gesture
   try {
-    chrome.sidePanel.setOptions({ tabId, path: SIDEPANEL_PATH, enabled: true });
+    const optPromise = chrome.sidePanel.setOptions({ tabId, path: SIDEPANEL_PATH, enabled: true });
+    if (optPromise && typeof optPromise.catch === 'function') {
+      optPromise.catch(() => {});
+    }
   } catch {
     // Ignore
   }
@@ -536,24 +561,30 @@ async function analyzeCapturedClipAndApply({
 }
 
 async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
-  const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
-  if (jobState === 'capturing' || jobState === 'analyzing') {
+  if (aiSyncInFlight) {
     return { ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') };
   }
-
-  const settings = await readSettings();
-  const aiCfg = settings.aiSync || {};
-  const apiKey = String(aiCfg.apiKey || '').trim();
-
-  if (!apiKey) {
-    const errMsg = t('errAiNeedKeyFirst', null, 'Please enter and save your Gemini API key in the API tab first.');
-    if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
-    return { ok: false, error: errMsg };
-  }
-
-  await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'capturing' });
-
+  aiSyncInFlight = true;
+  let acquiredLock = false;
   try {
+    const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
+    if (jobState === 'capturing' || jobState === 'analyzing') {
+      return { ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') };
+    }
+
+    const settings = await readSettings();
+    const aiCfg = settings.aiSync || {};
+    const apiKey = String(aiCfg.apiKey || '').trim();
+
+    if (!apiKey) {
+      const errMsg = t('errAiNeedKeyFirst', null, 'Please enter and save your Gemini API key in the API tab first.');
+      if (!silentOnAuthError) await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
+      return { ok: false, error: errMsg };
+    }
+
+    await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'capturing' });
+    acquiredLock = true;
+
     const preCheck = await chrome.tabs.sendMessage(tabId, { type: 'DLP_GET_AI_CONTEXT' });
     if (!preCheck || !preCheck.ok) {
       const errMsg = t('errAiNotConnected', null, 'Not connected to a Disney+ playback screen.');
@@ -641,8 +672,11 @@ async function runAiAutoSync(tabId, { silentOnAuthError = false } = {}) {
     await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
     return { ok: false, error: errMsg };
   } finally {
+    aiSyncInFlight = false;
     await closeOffscreenDocument();
-    await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' });
+    if (acquiredLock) {
+      await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' }).catch(() => {});
+    }
   }
 }
 
@@ -656,19 +690,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabUrl = sender && sender.tab ? sender.tab.url : undefined;
     const togglePromise = toggleSidePanelForTab(tabId, tabUrl);
     (async () => {
-      const res = await togglePromise;
-      sendResponse(res);
+      try {
+        const res = await togglePromise;
+        safeSendResponse(sendResponse, res);
+      } catch (err) {
+        safeSendResponse(sendResponse, {
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+        });
+      }
     })();
     return true;
   }
 
   if (message.type === 'DLP_TEST_GEMINI_API') {
     (async () => {
-      const res = await testGeminiConnection({
-        apiKey: message.apiKey,
-        model: message.model,
-      });
-      sendResponse(res);
+      try {
+        const res = await testGeminiConnection({
+          apiKey: message.apiKey,
+          model: message.model,
+        });
+        safeSendResponse(sendResponse, res);
+      } catch (err) {
+        safeSendResponse(sendResponse, {
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+        });
+      }
     })();
     return true;
   }
@@ -680,14 +728,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ? sender.tab.id
         : null;
     if (typeof tabId !== 'number') {
-      sendResponse({ ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
+      safeSendResponse(sendResponse, { ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
       return;
     }
     (async () => {
-      const res = await runAiAutoSync(tabId, {
-        silentOnAuthError: Boolean(message.silentOnAuthError),
-      });
-      sendResponse(res);
+      try {
+        const res = await runAiAutoSync(tabId, {
+          silentOnAuthError: Boolean(message.silentOnAuthError),
+        });
+        safeSendResponse(sendResponse, res);
+      } catch (err) {
+        safeSendResponse(sendResponse, {
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+        });
+      }
     })();
     return true;
   }
@@ -715,24 +770,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'DLP_ANALYZE_AI_SYNC_CLIP') {
     const tabId = message.tabId;
     if (typeof tabId !== 'number') {
-      sendResponse({ ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
+      safeSendResponse(sendResponse, { ok: false, error: t('errAiNoActiveDisneyTab', null, 'No active Disney+ tab found.') });
       return;
     }
+    if (aiSyncInFlight) {
+      safeSendResponse(sendResponse, { ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') });
+      return;
+    }
+    aiSyncInFlight = true;
     (async () => {
-      const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
-      if (jobState === 'analyzing') {
-        sendResponse({ ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') });
-        return;
-      }
+      let acquiredLock = false;
       try {
+        const { [AI_JOB_LOCK_KEY]: jobState = 'idle' } = await chrome.storage.session.get(AI_JOB_LOCK_KEY);
+        if (jobState === 'analyzing') {
+          safeSendResponse(sendResponse, { ok: false, error: t('errAiAlreadyRunning', null, 'AI Auto-Sync is already running.') });
+          return;
+        }
+        acquiredLock = true;
         const res = await analyzeCapturedClipAndApply(message);
-        sendResponse(res);
+        safeSendResponse(sendResponse, res);
       } catch (err) {
         const errMsg = t('errAiSyncGeneric', [String(err && err.message ? err.message : err)], 'AI Sync error: $1');
         await notifyTabAiStatus(tabId, { status: 'error', error: errMsg });
-        sendResponse({ ok: false, error: errMsg });
+        safeSendResponse(sendResponse, { ok: false, error: errMsg });
       } finally {
-        await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' });
+        aiSyncInFlight = false;
+        if (acquiredLock) {
+          await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' }).catch(() => {});
+        }
       }
     })();
     return true;
@@ -743,7 +808,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (typeof tabId === 'number') {
       abortChunkControllersForTab(tabId);
     }
-    sendResponse({ ok: true });
+    safeSendResponse(sendResponse, { ok: true });
     return;
   }
 
@@ -769,7 +834,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const model = String(chunkCfg.model || 'gemini-3.5-flash-lite');
 
         if (!apiKey) {
-          sendResponse({
+          safeSendResponse(sendResponse, {
             ok: false,
             noApiKey: true,
             error: t('errChunkKeyUnset', null, 'Chunk API key is not configured.'),
@@ -783,9 +848,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           cues,
           signal: controller.signal,
         });
-        sendResponse(res);
+        safeSendResponse(sendResponse, res);
       } catch (err) {
-        sendResponse({
+        safeSendResponse(sendResponse, {
           ok: false,
           error: t(
             'errChunkBatchGeneric',
@@ -825,7 +890,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const apiKey = String(chunkCfg.apiKey || '').trim();
         const model = String(chunkCfg.model || 'gemini-3.5-flash-lite');
         if (!apiKey) {
-          sendResponse({ ok: false, noApiKey: true });
+          safeSendResponse(sendResponse, { ok: false, noApiKey: true });
           return;
         }
         const res = await lookupWordMeaning({
@@ -835,9 +900,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sentence: message.sentence || '',
           signal: controller.signal,
         });
-        sendResponse(res);
+        safeSendResponse(sendResponse, res);
       } catch (err) {
-        sendResponse({
+        safeSendResponse(sendResponse, {
           ok: false,
           error: String(err && err.message ? err.message : err),
         });
@@ -856,35 +921,60 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'DLP_CHUNK_OPEN_SEARCH_TAB') {
     (async () => {
-      const settings = await readSettings();
-      const mode = message.searchTabMode || settings.chunkApi?.searchTabMode || 'reuse';
-      const res = await openChunkSearchTab({
-        url: message.url,
-        searchTabMode: mode,
-        sourceTab: sender && sender.tab ? sender.tab : null,
-      });
-      sendResponse(res);
+      try {
+        const settings = await readSettings();
+        const mode = message.searchTabMode || settings.chunkApi?.searchTabMode || 'reuse';
+        const res = await openChunkSearchTab({
+          url: message.url,
+          searchTabMode: mode,
+          sourceTab: sender && sender.tab ? sender.tab : null,
+        });
+        safeSendResponse(sendResponse, res);
+      } catch (err) {
+        safeSendResponse(sendResponse, {
+          ok: false,
+          error: String(err && err.message ? err.message : err),
+        });
+      }
     })();
     return true;
   }
 });
 
-async function registerContextMenus() {
-  try {
-    if (!chrome.contextMenus) return;
-    await chrome.contextMenus.removeAll();
-    chrome.contextMenus.create({
-      id: CONTEXT_MENU_IMAGE_SEARCH,
-      title: t('ctxSearchGoogleImages', null, "Search Google Images for '%s'"),
-      contexts: ['selection'],
-      documentUrlPatterns: [
-        'https://*.disneyplus.com/*',
-        chrome.runtime.getURL('src/sidepanel/*'),
-      ],
-    });
-  } catch (err) {
-    console.error('[DLP:sw] Failed to register context menu:', err);
-  }
+function registerContextMenus() {
+  // Serialize removeAll -> create so concurrent onInstalled + onStartup events never race on duplicate IDs,
+  // and consume chrome.runtime.lastError inside callbacks to prevent Unchecked runtime.lastError logs.
+  contextMenuRegisterChain = contextMenuRegisterChain.then(async () => {
+    try {
+      if (!chrome.contextMenus) return;
+      await new Promise((resolve) => {
+        chrome.contextMenus.removeAll(() => {
+          void chrome.runtime.lastError;
+          resolve();
+        });
+      });
+      await new Promise((resolve) => {
+        chrome.contextMenus.create(
+          {
+            id: CONTEXT_MENU_IMAGE_SEARCH,
+            title: t('ctxSearchGoogleImages', null, "Search Google Images for '%s'"),
+            contexts: ['selection'],
+            documentUrlPatterns: [
+              'https://*.disneyplus.com/*',
+              chrome.runtime.getURL('src/sidepanel/*'),
+            ],
+          },
+          () => {
+            void chrome.runtime.lastError;
+            resolve();
+          }
+        );
+      });
+    } catch (err) {
+      console.error('[DLP:sw] Failed to register context menu:', err);
+    }
+  });
+  return contextMenuRegisterChain;
 }
 
 if (chrome.contextMenus && chrome.contextMenus.onClicked) {
@@ -921,30 +1011,38 @@ if (chrome.contextMenus && chrome.contextMenus.onClicked) {
       }
       await chrome.tabs.create(createProps);
     } catch {
-      await chrome.tabs.create({ url, active: true });
+      try {
+        await chrome.tabs.create({ url, active: true });
+      } catch {
+        // Ignore if browser window is unavailable
+      }
     }
   });
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  await configureSidePanelBehavior();
-  await registerContextMenus();
-  await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' });
-  const enabled = await readEnabledState();
-  await syncActionBadge(enabled);
+async function initializeServiceWorker() {
+  try {
+    await configureSidePanelBehavior();
+    await registerContextMenus();
+    await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' }).catch(() => {});
+    const enabled = await readEnabledState();
+    await syncActionBadge(enabled);
+  } catch (err) {
+    console.error('[DLP:sw] Failed to initialize service worker:', err);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  initializeServiceWorker();
 });
 
-chrome.runtime.onStartup.addListener(async () => {
-  await configureSidePanelBehavior();
-  await registerContextMenus();
-  await chrome.storage.session.set({ [AI_JOB_LOCK_KEY]: 'idle' });
-  const enabled = await readEnabledState();
-  await syncActionBadge(enabled);
+chrome.runtime.onStartup.addListener(() => {
+  initializeServiceWorker();
 });
 
-chrome.storage.onChanged.addListener(async (changes, areaName) => {
+chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[STORAGE_KEY]) return;
   const next = changes[STORAGE_KEY].newValue;
   const enabled = next && typeof next.enabled === 'boolean' ? next.enabled : true;
-  await syncActionBadge(enabled);
+  syncActionBadge(enabled);
 });

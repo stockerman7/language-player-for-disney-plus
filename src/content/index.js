@@ -549,8 +549,19 @@ class DisneyLanguagePlayerApp {
           return;
         }
         (async () => {
-          await this._reanalyzeCurrentEpisode();
-          sendResponse({ ok: true });
+          try {
+            await this._reanalyzeCurrentEpisode();
+            sendResponse({ ok: true });
+          } catch (err) {
+            try {
+              sendResponse({
+                ok: false,
+                error: String(err && err.message ? err.message : err),
+              });
+            } catch {
+              // Ignore closed message channel
+            }
+          }
         })();
         return true;
       }
