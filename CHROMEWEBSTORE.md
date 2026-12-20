@@ -17,29 +17,47 @@
 Turn Disney+ into a dedicated player for language study, language learning, and shadowing with dual custom subtitles, interactive English chunk lookup, an interactive side panel transcript, subtitle bookmarks, and 0.01-second AI auto-sync.
 
 What's New (Recent Versions):
+
 - v1.3.5: Fixed intermittent hover-pause vs. left-click 1-shot replay conflicts by unifying the subtitle click/hover hitbox across the entire cushion area, canceling pending hover timers on pointerdown, suppressing hover re-pauses during active 1-shot replay (while keeping Rhythm pulse visible), and serializing pause/resume bridge commands; fixed Side Panel subtitle list clicks while paused so the clicked row highlights immediately and lands safely inside the cue (`+0.06s` frame-safe offset) without losing sync on consecutive paused clicks.
+
 - v1.3.4: Added Rhythm & Stress Visualization sub-tab inside Style (`Primary | Secondary | Rhythm`, hotkey `N`) with 3 playback modes (Always Pulse / Pulse on Repeat / Repeat Only), unified borderless mint highlight matching chunk hover (minus underline), zero-reflow micro-pulse, ±0.50s timing fine-offset (negative = earlier, positive = later) with VTT reading-tail cap, primary-subtitle pause linkage, fixed-height mode hints, and Reset to Defaults button; upgraded subtitle navigation with frame-accurate intra-buffer seeking (zero buffering spinner or 2-cue HLS keyframe snapback), `/` one-shot repeat & auto-pause at cue end, auto-releasing anchors, `event.repeat` throttling, and Side Panel hotkey forwarding; fixed multi-word chunk hover spacing notch.
+
 - v1.3.3: Eliminated duplicate context menu registration error (`Unchecked runtime.lastError`), hardened Service Worker / content / offscreen async callbacks and AI Sync concurrency mutex against race conditions, clarified English primary / all secondary subtitle language support in store overview, and launched bilingual GitHub Pages user guide (`docs/`).
 
 Key Features:
+
 - Dual & Bilingual Subtitles: Display two subtitle languages at once (combining any subtitle languages provided by Disney+) with independent size, color, font weight, shadow, background opacity, line wrap, and vertical position controls. Drag subtitles directly over the video to place them where you want.
+
 - Interactive Chunk Mode & Hover Speech-Bubble Lookup: Automatically highlights key phrasal verbs, idioms, natural spoken expressions, vivid hyphenated compounds, and famous cultural references using a quota-friendly sliding window and a compact model-agnostic local cache (up to 150–200 episodes within 7.5MB, with a built-in offline fallback dictionary and multi-layer API quota guards). Customize displayed chunk categories anytime with 0ms real-time presets (All / Immersion / Core Only / Custom) without re-calling the API. Rewatching a cached episode prompts a quick modal to continue analyzing remaining lines, reuse saved chunks read-only, or re-analyze from scratch. Hovering near the subtitle pauses playback automatically and reveals a speech-bubble popup with concise English definitions and instant forced-English Google "means" and image lookup (with dedicated single-tab reuse). Hold Alt (Option on macOS) over any word—even inside a chunk—to inspect its contextual meaning and immediately promote standalone words, compounds, or separable phrasal verbs into persistent chunks; hold Shift + Hover to remove unwanted chunks; or hold Ctrl + Hover to clear a word/chunk's cache for fresh Alt(Option)+Hover re-analysis. (Note: Chunk analysis and the hover dictionary are designed for English primary subtitles, while the secondary subtitle supports all languages offered by Disney+.)
+
 - Click-to-Replay One-Shot Subtitle Playback: In Chunk Mode, click any primary subtitle over the video to replay that exact line once and pause cleanly at the end.
+
 - Bilingual UI (English & Korean): Automatically adapts the entire Side Panel, overlays, modals, tooltips, notices, and context menus to Chrome's UI language (`ko` for Korean, `en` default for English and all other locales).
+
 - Interactive Side Panel Transcript: Follow the full episode subtitle list beside the video with 0.01-second timestamps, a 3-step text size slider, display-only chunk dotted underlines, live footer AI/local chunk stats toggle (`%` ↔ count), centered auto-scroll, soft edge fade, instant click-to-seek, and built-in text search (Cmd+F / Ctrl+F).
+
 - Subtitle Bookmarks & Shadowing One-Shot Replay: Star useful sentences while watching (press B) and toggle Bookmark Filter (press V) to practice only saved lines. Clicking or stepping through bookmarked lines plays each sentence (including immediately consecutive bookmarked lines) once and pauses cleanly at the end—ideal for shadowing practice.
+
 - Rhythm & Prosody Visualization (English Stress Beats): Enable the new Rhythm sub-tab under Style (or press N) to highlight stressed English words in sync with speech using a clean, borderless mint highlight unified with Chunk hover (no reflow, no extra permissions). Choose Always Pulse, Pulse on Repeat (`,`, `/`, `.`, or line click replay), or Repeat Only, fine-tune pulse intensity, unstressed opacity, highlight opacity, and ±0.50s timing offset (`-` earlier / `+` later), and reset defaults anytime.
+
 - Subtitle-Level Navigation & Custom Hotkeys: Jump to previous, repeat, or next subtitles, toggle AI Chunk Mode (press C), toggle Rhythm Mode (press N), toggle subtitle visibility, nudge subtitle height, and fine-tune sync without interfering with Disney+ default controls. All in-player shortcuts work reliably across English and Korean keyboards and can be customized or disabled in the Hotkeys tab. Global extension shortcuts (Toggle Extension On/Off, Open/Close Side Panel, Run AI Auto-Sync) can also be freely customized anytime at `chrome://extensions/shortcuts`.
+
 - Precision Manual & Optional AI Auto-Sync: Adjust timing in 0.10s or 0.01s increments, sync a line to the current moment in one click, or enable optional Gemini AI Auto-Sync using your own API key to align subtitles to speech automatically.
 
 How to Use:
+
 1. Open any movie or episode on Disney+.
+
 2. Click the Language Player button at the top-right of the video (or press Alt+Shift+S) to open the Side Panel, or click the Chunk button right below it to toggle Chunk Mode.
+
 3. Choose your primary and secondary subtitle languages in the Style tab and customize appearance or hotkeys anytime.
+
 4. Optional: Enter your own Google Gemini API key(s) in the API tab (`AI Sync` / `AI Chunk`, with a direct link to Google AI Studio) to enable 0.01-second AI Auto-Sync and AI-powered chunk & contextual word lookup.
 
 Privacy & Independence:
+
 All settings, bookmarks, chunk cache, and your optional API keys stay locally on your device. No developer servers or analytics are used. Audio sampling or text chunk requests occur only when you explicitly enable those optional features with your own Google Gemini API key and are sent directly to Google's official Gemini API.
+
 This extension is an independent tool and is not affiliated with, endorsed by, or sponsored by Disney+.
 
 ---
@@ -48,22 +66,35 @@ This extension is an independent tool and is not affiliated with, endorsed by, o
 디즈니플러스(디즈니+) 시청 중 영어 공부와 외국어 언어 학습·쉐도잉을 돕는 이중 자막(통합 자막), 영어 청크 호버 사전, 자막 클릭 1회 재생, 사이드 패널 대본, 북마크 구간 반복, 0.01초 정밀 AI 자동 싱크 플레이어입니다.
 
 최근 업데이트 내역:
+
 - v1.3.5: 자막 호버 일시 정지와 좌클릭 1회 반복 재생 간 충돌 전면 해결 — 호버 쿠션 포함 자막 전체 클릭 영역 통일, `pointerdown` 즉시 호버 타이머 차단, 1회 재생 중 호버 재일시정지·팝업 억제(리듬 펄스 유지) 및 `pause`/`resume` 명령 순서 보호; 일시 정지 상태에서 사이드 패널 자막 리스트 연속 클릭 시 하이라이트와 영상 자막이 누락되지 않도록 일시 정지 클럭 동기화 및 프레임 안전 보정(`+0.06s`)·즉시 하이라이트 반영.
+
 - v1.3.4: `[스타일] > [리듬]` 서브 탭 추가(단축키 `N`) — 영어 강세·운율 시각화(항상 펄스 / 반복 시 펄스 / 반복 시만, 청크 호버와 통일된 무테 민트 강조, 리플로우 0px 미세 펄스, `±0.50s` 타이밍 미세 보정 및 VTT 끝 패딩 보정, 주 자막 가림·꺼짐 연동 일시 중지, 설명 영역 높이 고정, 기본값 초기화 버튼); 자막 단위 이동 정밀화 — 로컬 버퍼 내 프레임 단위 즉시 탐색(스피너·2칸 키프레임 밀림 제거), `/` 자막 반복 1회 재생 후 자동 일시 정지, 앵커 자동 해제·`event.repeat` 중복 방지·사이드 패널 포커스 단축키 전달 강화; 다단어 청크 호버 공백 미세 홈 수정.
+
 - v1.3.3: 우클릭 이미지 검색 메뉴 중복 등록 오류(`Unchecked runtime.lastError`) 제거 및 서비스 워커·콘텐츠·오프스크린 비동기 콜백/AI 싱크 동시 실행 경합 방어 강화, 스토어 설명에 영어 주 자막·전 언어 보조 자막 지원 범위 명시, GitHub Pages 한/영 시각 사용법 가이드(`docs/`) 공개.
 
 주요 기능:
+
 - 이중 자막(통합 자막) & 자유 스타일: Disney+가 제공하는 모든 언어를 주 자막과 보조 자막으로 자유롭게 조합해 동시에 띄우고 크기, 색상, 굵기, 그림자, 배경 투명도, 줄바꿈, 세로 위치를 각각 조절할 수 있습니다. 영상 위에서 자막을 직접 드래그해 배치할 수도 있습니다.
+
 - 영어 청크 모드 & 말풍선 호버 사전: 2~3분 슬라이딩 윈도우 AI 분석(모델 무관 7.5MB 컴팩트 영구 캐시 최대 150~200편 · 내장 구동사 폴백 사전 · 다중 API 한도 누수 차단)으로 핵심 구동사, 관용구, 짧은 구어 표현·하이픈 복합어, 유명인, 고급 어휘·생소한 단어에 밑줄을 표시합니다. `[API] > [AI 청크]` 탭의 `청크 표시 필터`(전체 / 실전 몰입 / 핵심 숙어 / 사용자 지정)로 API 재호출 없이 0ms로 표시 유형을 자유롭게 조절할 수 있으며, 저장된 캐시가 있는 에피소드 재시청 시 확인 모달에서 `이어서 청크 분석` · `기존 청크 사용` · `다시 청크 분석`을 바로 선택할 수 있습니다. 자막 영역에 마우스를 올리면 영상이 자동 일시정지되고 말풍선 팝업으로 1줄 영문 뜻과 강제 영문 Google 뜻(`means`)·이미지 검색(전용 탭 1개 재사용)을 바로 열 수 있습니다. `Alt`(`Option`) + 호버로 단어·복합어·분리 구동사를 분석해 즉시 청크로 승격·저장하고, `Shift` + 호버로 청크를 즉시 제거하며, `Ctrl` + 호버로 선택 구간의 캐시를 비운 뒤 `Alt`(`Option`) + 호버로 재분석할 수 있습니다. (참고: AI 청크 분석 및 호버 사전은 영어 주 자막 기준으로 동작하며, 보조 자막은 Disney+가 제공하는 모든 언어로 조합할 수 있습니다.)
+
 - 자막 클릭 1회 재생: 청크 모드에서 영상 위 주 자막을 좌클릭하면 해당 대사만 1회 재생한 뒤 끝에서 자동으로 멈춰 쉐도잉·리스닝 반복에 편리합니다.
+
 - 다국어 UI 자동 전환(한국어 / 영어): 크롬 브라우저 언어 설정에 따라 사이드 패널, 재시청 모달, 토스트 알림, 툴팁, 우클릭 메뉴 전체가 한국어 또는 영어(기본)로 자동 전환됩니다.
+
 - 실시간 사이드 패널 대본 & 검색: 영상 옆 사이드 패널에서 3단계 글자 크기 슬라이더, 청크 점선 밑줄, 하단 AI/로컬 청크 통계(`%` ↔ `개수` 전환), 정중앙 자동 스크롤과 상·하단 부드러운 블러 처리가 적용된 대본을 보며 클릭으로 즉시 이동하고, 검색(`Cmd+F` / `Ctrl+F`)으로 원하는 표현을 바로 찾을 수 있습니다.
+
 - 자막 북마크 & 쉐도잉 1회 구간 재생: 시청 중 단축키(`B`)나 별표 버튼으로 중요한 표현을 북마크하고, 북마크 필터(`V`)로 모아 복습할 수 있습니다. 북마크 목록에서 대사를 클릭하거나 앞/뒤로 이동하면 바로 이어지는 연속 북마크 대사까지 1회 재생한 뒤 끝에서 자동으로 멈춥니다.
+
 - 영어 리듬(강세·운율) 시각화: `[스타일] > [리듬]` 서브 탭(단축키 `N`)에서 추가 권한·레이아웃 흔들림 없이 발화 강세 단어를 청크 호버와 통일된 무테 민트 박스와 미세 펄스로 강조합니다. `항상 펄스` / `반복 시 펄스`(`,`, `/`, `.`, 클릭 1회 재생) / `반복 시만` 3가지 모드, 강도·비강세 투명도·박스 불투명도·`±0.50s` 타이밍 미세 보정(`-` 앞당김 / `+` 늦춤), `기본값으로 초기화` 버튼을 지원합니다.
+
 - 자막 단위 탐색 & 한/영 무관 단축키: 이전/반복/다음 자막 이동, AI 청크 On/Off(`C`), 리듬 모드 On/Off(`N`), 자막 가리기, 높이 조절, 싱크 조절 단축키가 한/영 입력기 상태와 무관하게 동작하며 `[단축키]` 탭에서 모두 원하는 키로 바꿀 수 있습니다. 또한 **앱 활성화(ON/OFF), 설정 사이드 패널 열기/닫기, AI 자동 싱크 실행** 등 전역 단축키는 크롬 주소창의 **`chrome://extensions/shortcuts`** 에서 자유롭게 설정·변경할 수 있습니다.
+
 - 수동 싱크 & 선택형 AI 자동 싱크: 0.10초/0.01초 단위 수동 보정은 물론, 본인의 Google Gemini API 키를 등록하면 음성 분석 기반 0.01초 정밀 AI 자동 싱크를 사용할 수 있습니다.
 
 개인정보 및 안내:
+
 모든 설정, 북마크, 청크 캐시, 선택 입력 API 키는 사용자 기기 내부에만 저장되며 개발자 서버나 추적 도구를 사용하지 않습니다. 본 확장 프로그램은 독립적으로 제작된 비공식 도구이며 Disney+와 제휴·승인 관계가 없습니다.
 
 **Category** [REQUIRED]
