@@ -143,6 +143,7 @@ class DisneyLanguagePlayerApp {
     this._clipPlaySeq = 0;
     this._activeClipStop = null;
     this._lastFinishedBookmarkClip = null;
+    this._lastFinishedSubtitleReplay = null;
     this._bookmarkFilterActive = false;
     this._starredKeys = new Set();
     this._lastPushedPrimaryIndex = -2;
@@ -198,9 +199,10 @@ class DisneyLanguagePlayerApp {
         info &&
         info.owner === 'timeline' &&
         Boolean(this._anchoredCueId) &&
-        Date.now() - this._anchorSetAt <= 1600 &&
+        Date.now() - this._anchorSetAt <= 2500 &&
         Number.isFinite(info.targetTime) &&
-        Math.abs(info.targetTime - this._anchoredCueStart) <= 1.2;
+        info.targetTime >= this._anchoredCueStart - 5.0 &&
+        info.targetTime <= this._anchoredCueStart + 1.5;
       if (!isOwnTimelineSnap) {
         this._clearSeekAnchor();
         this._rhythmRepeatCue = null;
@@ -224,6 +226,18 @@ class DisneyLanguagePlayerApp {
           )
         ) {
           this._lastFinishedBookmarkClip = null;
+        }
+      } else if (this._lastFinishedSubtitleReplay) {
+        if (
+          shouldCancelBookmarkClipOnSeek(
+            {
+              start: this._lastFinishedSubtitleReplay.start,
+              stopAt: this._lastFinishedSubtitleReplay.end + 0.08,
+            },
+            info
+          )
+        ) {
+          this._lastFinishedSubtitleReplay = null;
         }
       }
     });
@@ -1015,7 +1029,12 @@ class DisneyLanguagePlayerApp {
   }
 
   _isRhythmRepeatReplayActive(currentTime, primaryCue) {
-    if (this._activeClipStop) return true;
+    if (this._activeClipStop) {
+      if (this._activeClipStop.isSubtitleReplay && this._activeClipStop.clipId) {
+        return Boolean(primaryCue && primaryCue.id === this._activeClipStop.clipId);
+      }
+      return true;
+    }
     if (!this._rhythmRepeatCue) return false;
     const { id, start, end } = this._rhythmRepeatCue;
     if (primaryCue && primaryCue.id === id) {
@@ -1103,7 +1122,15 @@ class DisneyLanguagePlayerApp {
           if (action === 'pause') {
             this._activeClipStop = null;
             this._clearSeekAnchor();
-            if (!tracker.isSubtitleReplay) {
+            if (tracker.isSubtitleReplay) {
+              this._lastFinishedSubtitleReplay = {
+                id: tracker.clipId,
+                start: tracker.start,
+                end: tracker.end,
+                finishedAt: nowMs,
+                sawPaused: paused,
+              };
+            } else {
               this._lastFinishedBookmarkClip = {
                 id: tracker.clipId,
                 start: tracker.start,
@@ -1129,6 +1156,16 @@ class DisneyLanguagePlayerApp {
           ) {
             // User manually resumed normal playback after clip auto-paused
             this._lastFinishedBookmarkClip = null;
+          }
+        } else if (this._lastFinishedSubtitleReplay) {
+          if (paused) {
+            this._lastFinishedSubtitleReplay.sawPaused = true;
+          } else if (
+            this._lastFinishedSubtitleReplay.sawPaused ||
+            nowMs - this._lastFinishedSubtitleReplay.finishedAt > 1500
+          ) {
+            // User manually resumed normal playback after 1-shot repeat auto-paused
+            this._lastFinishedSubtitleReplay = null;
           }
         }
 
@@ -1465,6 +1502,7 @@ class DisneyLanguagePlayerApp {
     this._clipPlaySeq += 1;
     this._activeClipStop = null;
     this._lastFinishedBookmarkClip = null;
+    this._lastFinishedSubtitleReplay = null;
   }
 
   async seekToCue(cue) {
@@ -1481,11 +1519,14 @@ class DisneyLanguagePlayerApp {
   }
 
   /**
-   * Play a single clicked subtitle cue once from cue.start and automatically pause
-   * at cue.end - 0.025s (Chunk Mode left-click 1-shot replay).
+   * Play a single subtitle cue once from cue.start and automatically pause
+   * at cue.end - 0.025s (Repeat hotkey `/` and Chunk Mode left-click 1-shot replay).
    */
   async playSubtitleCueOnce(cue) {
     if (!cue || !Number.isFinite(cue.start) || !Number.isFinite(cue.end)) return;
+    if (this.ui && typeof this.ui.dismissChunkHover === 'function') {
+      this.ui.dismissChunkHover({ resume: false });
+    }
     const clip = {
       id: cue.id || null,
       cueId: cue.id || null,
@@ -1502,6 +1543,7 @@ class DisneyLanguagePlayerApp {
 
     this._activeClipStop = tracker;
     this._lastFinishedBookmarkClip = null;
+    this._lastFinishedSubtitleReplay = null;
     this._rhythmRepeatCue = null;
     this._rhythmRepeatLanded = false;
     this._setSeekAnchor(cue);
@@ -2579,16 +2621,26 @@ class DisneyLanguagePlayerApp {
       return;
     }
 
+    const finishedSubtitleReplay = this._lastFinishedSubtitleReplay;
+    const effectiveAnchor = activeAnchor || (finishedSubtitleReplay ? finishedSubtitleReplay.id : null);
+    const resumedFromAutoPause = Boolean(finishedSubtitleReplay);
+
     this._cancelBookmarkClipPlayback();
     if (this.ui && typeof this.ui.dismissChunkHover === 'function') {
       this.ui.dismissChunkHover({ resume: false });
     }
 
-    const cue = targetCue(primaryCues, time, activeAnchor, direction);
+    const cue = targetCue(primaryCues, time, effectiveAnchor, direction);
     if (!cue) return;
 
+    // '/' (repeat): play target cue once from its start and auto-pause at cue end
+    if (direction === 'repeat') {
+      await this.playSubtitleCueOnce(cue);
+      return;
+    }
+
     this._setSeekAnchor(cue, now);
-    if (direction === 'previous' || direction === 'repeat' || direction === 'next') {
+    if (direction === 'previous' || direction === 'next') {
       this._rhythmRepeatCue = { id: cue.id, start: cue.start, end: cue.end };
       this._rhythmRepeatSetAt = now;
       this._rhythmRepeatLanded = false;
@@ -2597,7 +2649,11 @@ class DisneyLanguagePlayerApp {
       this._rhythmRepeatLanded = false;
     }
 
-    const res = await this.clock.seek(cue.start, { cueId: cue.id });
+    const seekOptions = { cueId: cue.id };
+    if (resumedFromAutoPause) {
+      seekOptions.resume = true;
+    }
+    const res = await this.clock.seek(cue.start, seekOptions);
     log(
       `Hotkey [${direction}] ${time.toFixed(2)}s -> ${cue.start.toFixed(2)}s (${res.status}, landed=${Number(res.landedTime ?? 0).toFixed(2)}s)`,
       cue.text.slice(0, 40)

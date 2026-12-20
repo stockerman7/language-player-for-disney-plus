@@ -496,7 +496,8 @@ export class ContentClock {
         ? this._video.currentTime
         : this._sample.rawTime;
     const nearTarget = Math.abs(currentTime - job.targetTime) < 0.3;
-    const closeToTarget = Math.abs(currentTime - job.targetTime) < 2.0;
+    const closeToTarget =
+      currentTime >= job.targetTime - 5.0 && currentTime <= job.targetTime + 2.0;
     const targetDelta = job.targetTime - job.initialTime;
     const isLongJump = Math.abs(targetDelta) > 2.0;
     const actualDelta = currentTime - job.initialTime;

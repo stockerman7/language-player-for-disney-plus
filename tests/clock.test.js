@@ -265,3 +265,33 @@ test('ContentClock long backward seek ignores premature transition far from targ
   assert.equal(res.status, 'settled');
   assert.equal(res.landedTime, 1008.4);
 });
+
+test('ContentClock settles cleanly even when HLS GOP keyframe lands up to 4.5s early', async () => {
+  const { clock, video, posted, advance } = createHarness();
+
+  video.currentTime = 360.53;
+  clock.ingestBridgeMessage({
+    type: 'clock',
+    snapshot: { time: 360.53, rawTime: 360.53, paused: false, seeking: false, state: 'PLAYING', sampledAt: 1000 },
+  });
+
+  const p = clock.seek(350.0, { resume: true });
+  const seekCmd = posted.find((m) => m.type === 'command' && m.command === 'seek');
+  assert.ok(seekCmd);
+
+  // Suppose a cold unbuffered seek lands 2.25s early at an HLS 4s segment keyframe (347.75s)
+  video.currentTime = 347.75;
+  clock.ingestBridgeMessage({
+    type: 'command-result',
+    requestId: seekCmd.requestId,
+    ok: true,
+    snapshot: { time: 347.75, rawTime: 347.75, paused: false, seeking: false, state: 'PLAYING', sampledAt: 1120 },
+  });
+
+  advance(60);
+  advance(60);
+
+  const res = await p;
+  assert.equal(res.status, 'settled');
+  assert.equal(res.landedTime, 347.75);
+});

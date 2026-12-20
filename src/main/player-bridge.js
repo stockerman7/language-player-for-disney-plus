@@ -18,6 +18,8 @@
   let extensionSeekDepth = 0;
   let activeExtensionCommandId = null;
   let lastExtensionSeek = null; // { targetTime, at }
+  let pendingDirectSeek = null; // { at, offset, targetTime }
+  let directVideoSeekUnsupported = false;
   let currentPathname = location.pathname;
   let loggedFirstProgress = false;
 
@@ -36,6 +38,8 @@
   function resetState() {
     activeExtensionCommandId = null;
     lastExtensionSeek = null;
+    pendingDirectSeek = null;
+    directVideoSeekUnsupported = false;
     latest.time = null;
     latest.duration = null;
     latest.rawTime = null;
@@ -361,12 +365,94 @@
     );
   }
 
+  function isRawTimeBuffered(video, rawSec, padStart = 0.06, padEnd = 0.25) {
+    if (!video || !video.buffered || !Number.isFinite(rawSec) || rawSec < 0) return false;
+    const buf = video.buffered;
+    for (let i = 0; i < buf.length; i++) {
+      let start = 0;
+      let end = 0;
+      try {
+        start = buf.start(i);
+        end = buf.end(i);
+      } catch {
+        continue;
+      }
+      if (rawSec >= start + padStart && rawSec <= end - padEnd) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function waitForVideoEvent(video, eventName, timeoutMs) {
+    return new Promise((resolve) => {
+      if (!video || typeof video.addEventListener !== 'function') {
+        resolve(false);
+        return;
+      }
+      let done = false;
+      const finish = (fired) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        video.removeEventListener(eventName, onEv);
+        resolve(fired);
+      };
+      const onEv = () => finish(true);
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      video.addEventListener(eventName, onEv, { once: true });
+    });
+  }
+
+  function waitForVideoReadyAfterSeek(video, timeoutMs = 900) {
+    return new Promise((resolve) => {
+      if (!video) {
+        resolve(false);
+        return;
+      }
+      if (!video.seeking && video.readyState >= 2) {
+        resolve(true);
+        return;
+      }
+      let done = false;
+      const finish = (ready) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearInterval(poll);
+        video.removeEventListener('seeked', check);
+        video.removeEventListener('canplay', check);
+        resolve(ready);
+      };
+      const check = () => {
+        if (!video.seeking && video.readyState >= 2) {
+          finish(true);
+        }
+      };
+      const timer = setTimeout(() => finish(!video.seeking), timeoutMs);
+      const poll = setInterval(check, 40);
+      video.addEventListener('seeked', check);
+      video.addEventListener('canplay', check);
+    });
+  }
+
   function buildSnapshot() {
-    if (activeSession && activeSession.timeline) {
+    const video = videoFor(activeSession);
+    if (pendingDirectSeek && video && Number.isFinite(video.currentTime)) {
+      if (performance.now() - pendingDirectSeek.at <= 1600) {
+        latest.rawTime = video.currentTime;
+        latest.time = Math.max(0, video.currentTime + pendingDirectSeek.offset);
+        latest.sampledAt = performance.now();
+        latest.paused = Boolean(video.paused);
+        latest.seeking = Boolean(video.seeking);
+      } else {
+        pendingDirectSeek = null;
+      }
+    }
+    if (!pendingDirectSeek && activeSession && activeSession.timeline) {
       extractTimeline(activeSession.timeline, activeSession);
     }
 
-    const video = videoFor(activeSession);
     const rawTime = video && Number.isFinite(video.currentTime) ? video.currentTime : latest.rawTime;
     const paused = video ? Boolean(video.paused) : latest.paused;
     const stateTransition = /SEEK|REBUFFER|BUFFER|LOAD/i.test(String(latest.state || ''));
@@ -418,7 +504,35 @@
           const upperName = String(name || '').toUpperCase();
 
           if (upperName === 'TIMELINE_PROGRESS' || upperName.includes('TIMELINE_PROGRESS')) {
+            const hadDirect = pendingDirectSeek;
             extractTimeline(data && data.timeline ? data.timeline : data, this);
+            if (hadDirect) {
+              const v = videoFor(this);
+              const ageMs = performance.now() - hadDirect.at;
+              if (
+                v &&
+                Number.isFinite(v.currentTime) &&
+                typeof latest.time === 'number' &&
+                Number.isFinite(latest.time)
+              ) {
+                const expectedNow = Math.max(0, v.currentTime + hadDirect.offset);
+                const diff = Math.abs(latest.time - expectedNow);
+                if (diff <= 0.55) {
+                  pendingDirectSeek = null;
+                } else if (ageMs < 450) {
+                  // Ignore pre-seek in-flight TIMELINE_PROGRESS packet emitted right around our seek
+                  latest.rawTime = v.currentTime;
+                  latest.time = expectedNow;
+                  latest.sampledAt = performance.now();
+                } else {
+                  // Hive timeline did not follow direct video.currentTime on this stream
+                  pendingDirectSeek = null;
+                  directVideoSeekUnsupported = true;
+                }
+              } else if (ageMs >= 1200) {
+                pendingDirectSeek = null;
+              }
+            }
             emitSnapshot();
           } else if (upperName === 'PLAYBACK_STATE_CHANGED' || upperName.includes('PLAYBACK_STATE_CHANGED')) {
             extractPlaybackState(data, this);
@@ -451,7 +565,8 @@
             lastExtensionSeek &&
             nowMs - lastExtensionSeek.at <= EXTENSION_SEEK_GRACE_MS &&
             targetSec !== null &&
-            Math.abs(targetSec - lastExtensionSeek.targetTime) <= 2.0;
+            targetSec >= lastExtensionSeek.targetTime - 5.0 &&
+            targetSec <= lastExtensionSeek.targetTime + 1.5;
 
           if (isInternalTwoStageSeek) {
             postToIsolated({
@@ -463,6 +578,7 @@
           } else {
             activeExtensionCommandId = null;
             lastExtensionSeek = null;
+            pendingDirectSeek = null;
             postToIsolated({
               type: 'user-seek',
               owner: 'user',
@@ -532,21 +648,189 @@
         const resume = Boolean(msg.resume);
         activeExtensionCommandId = requestId;
         lastExtensionSeek = { targetTime: timeSec, at: performance.now() };
-        extensionSeekDepth += 1;
-        let result;
-        try {
-          result = activeSession.seek(timeSec * 1000, 'SCRUB', resume);
-        } finally {
-          extensionSeekDepth = Math.max(0, extensionSeekDepth - 1);
+
+        if (!pendingDirectSeek && activeSession.timeline) {
+          extractTimeline(activeSession.timeline, activeSession);
+        }
+        const video = videoFor(activeSession);
+
+        // Tier 1: Intra-buffer frame-accurate seek on <video>.currentTime.
+        // Disney+ Hive's `activeSession.seek(..., 'SCRUB')` snaps backward up to ~2-4s to
+        // HLS segment / IDR keyframe boundaries and flushes SourceBuffers. When the target
+        // timestamp is already buffered locally, seeking <video>.currentTime lands on the
+        // exact subtitle start frame in ~25ms with zero spinner.
+        let handledExact = false;
+        if (
+          !directVideoSeekUnsupported &&
+          video &&
+          video.readyState >= 2 &&
+          Number.isFinite(video.currentTime) &&
+          typeof latest.time === 'number' &&
+          Number.isFinite(latest.time) &&
+          typeof latest.rawTime === 'number' &&
+          Number.isFinite(latest.rawTime) &&
+          Math.abs(video.currentTime - latest.rawTime) < 1.8
+        ) {
+          const contentToRawOffset = pendingDirectSeek
+            ? pendingDirectSeek.offset
+            : latest.time - latest.rawTime;
+          const targetRaw = timeSec - contentToRawOffset;
+          const rawDelta = Math.abs(targetRaw - video.currentTime);
+          if (
+            targetRaw >= 0 &&
+            rawDelta <= 30 &&
+            isRawTimeBuffered(video, targetRaw, 0.05, 0.22)
+          ) {
+            const seekedPromise =
+              rawDelta < 0.015
+                ? Promise.resolve(true)
+                : waitForVideoEvent(video, 'seeked', 320);
+
+            extensionSeekDepth += 1;
+            let assigned = false;
+            try {
+              if (rawDelta >= 0.015) {
+                video.currentTime = targetRaw;
+              }
+              assigned = true;
+            } catch {
+              assigned = false;
+            } finally {
+              extensionSeekDepth = Math.max(0, extensionSeekDepth - 1);
+            }
+
+            if (assigned) {
+              await seekedPromise;
+              if (activeExtensionCommandId !== requestId) {
+                reply(false, { error: 'superseded-by-user' });
+                return;
+              }
+
+              const landedRawErr = Math.abs(video.currentTime - targetRaw);
+              if (landedRawErr <= 0.35) {
+                if (resume && video.paused) {
+                  if (typeof activeSession.resume === 'function') {
+                    let r = activeSession.resume('USER');
+                    if (r && typeof r.then === 'function') await r;
+                  }
+                  if (video.paused && typeof video.play === 'function') {
+                    try {
+                      await video.play();
+                    } catch {
+                      // Ignore autoplay rejection
+                    }
+                  }
+                } else if (!resume && !video.paused) {
+                  if (typeof activeSession.pause === 'function') {
+                    let r = activeSession.pause('USER');
+                    if (r && typeof r.then === 'function') await r;
+                  }
+                  if (!video.paused && typeof video.pause === 'function') {
+                    video.pause();
+                  }
+                }
+
+                if (activeExtensionCommandId !== requestId) {
+                  reply(false, { error: 'superseded-by-user' });
+                  return;
+                }
+
+                pendingDirectSeek = {
+                  at: performance.now(),
+                  offset: contentToRawOffset,
+                  targetTime: timeSec,
+                };
+                latest.rawTime = video.currentTime;
+                latest.time = Math.max(0, video.currentTime + contentToRawOffset);
+                latest.sampledAt = performance.now();
+                latest.paused = Boolean(video.paused);
+                latest.seeking = false;
+                handledExact = true;
+              }
+            }
+          }
         }
 
-        if (result && typeof result.then === 'function') {
-          result = await result;
-        }
+        // Tier 2: Unbuffered / fallback Hive session seek + post-seek GOP keyframe refinement.
+        if (!handledExact) {
+          pendingDirectSeek = null;
+          extensionSeekDepth += 1;
+          let result;
+          try {
+            result = activeSession.seek(timeSec * 1000, 'SCRUB', resume);
+          } finally {
+            extensionSeekDepth = Math.max(0, extensionSeekDepth - 1);
+          }
 
-        if (result === 'BLOCKED' || result === 'NOT_READY') {
-          reply(false, { error: String(result).toLowerCase() });
-          return;
+          if (result && typeof result.then === 'function') {
+            result = await result;
+          }
+
+          if (result === 'BLOCKED' || result === 'NOT_READY') {
+            reply(false, { error: String(result).toLowerCase() });
+            return;
+          }
+
+          if (activeExtensionCommandId !== requestId) {
+            reply(false, { error: 'superseded-by-user' });
+            return;
+          }
+
+          if (!directVideoSeekUnsupported) {
+            const postVideo = videoFor(activeSession);
+            if (postVideo) {
+              await waitForVideoReadyAfterSeek(postVideo, 900);
+              if (activeExtensionCommandId !== requestId) {
+                reply(false, { error: 'superseded-by-user' });
+                return;
+              }
+              if (activeSession.timeline) {
+                extractTimeline(activeSession.timeline, activeSession);
+              }
+              if (
+                typeof latest.time === 'number' &&
+                Number.isFinite(latest.time) &&
+                Number.isFinite(postVideo.currentTime)
+              ) {
+                const earlyErr = timeSec - latest.time;
+                if (earlyErr >= 0.25 && earlyErr <= 4.8) {
+                  const postOffset = latest.time - postVideo.currentTime;
+                  const nudgeRaw = postVideo.currentTime + earlyErr;
+                  if (isRawTimeBuffered(postVideo, nudgeRaw, 0.04, 0.18)) {
+                    const seekedP = waitForVideoEvent(postVideo, 'seeked', 280);
+                    extensionSeekDepth += 1;
+                    let nudged = false;
+                    try {
+                      postVideo.currentTime = nudgeRaw;
+                      nudged = true;
+                    } catch {
+                      nudged = false;
+                    } finally {
+                      extensionSeekDepth = Math.max(0, extensionSeekDepth - 1);
+                    }
+                    if (nudged) {
+                      await seekedP;
+                      if (activeExtensionCommandId !== requestId) {
+                        reply(false, { error: 'superseded-by-user' });
+                        return;
+                      }
+                      if (Math.abs(postVideo.currentTime - nudgeRaw) <= 0.35) {
+                        pendingDirectSeek = {
+                          at: performance.now(),
+                          offset: postOffset,
+                          targetTime: timeSec,
+                        };
+                        latest.rawTime = postVideo.currentTime;
+                        latest.time = Math.max(0, postVideo.currentTime + postOffset);
+                        latest.sampledAt = performance.now();
+                        latest.seeking = false;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
 
         if (activeExtensionCommandId !== requestId) {

@@ -214,7 +214,7 @@ export function shouldCancelBookmarkClipOnSeek(tracker, seekEvent) {
   if (seekEvent.owner === 'timeline') {
     const t = Number(seekEvent.targetTime);
     if (Number.isFinite(t)) {
-      const windowStart = Math.max(0, tracker.start - BOOKMARK_CLIP_ENTRY_LEAD_SEC - 0.5);
+      const windowStart = Math.max(0, tracker.start - Math.max(5.0, BOOKMARK_CLIP_ENTRY_LEAD_SEC + 0.5));
       const windowEnd = tracker.stopAt + 0.5;
       if (t >= windowStart && t <= windowEnd) {
         return false;
