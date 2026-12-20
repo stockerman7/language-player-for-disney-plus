@@ -853,6 +853,9 @@ class DisneyLanguagePlayerApp {
             this._clearChunkCacheItem({ cue, word, chunk }),
           onRestorePlayerFocus: () => this._focusVideoPlayer(),
           onHoverPause: () => {
+            if (this._activeClipStop) {
+              return false;
+            }
             const wasPlaying = !this.clock.isPaused();
             if (wasPlaying) {
               this.clock.pause();
@@ -1101,6 +1104,7 @@ class DisneyLanguagePlayerApp {
           primaryIndex: pIdx,
           primaryIsEnglish,
           isRepeatReplay,
+          isReplayActive: Boolean(this._activeClipStop),
         });
 
         // Playback-driven sliding window check (runs only when active cue index changes — 0 idle cost)
@@ -1505,6 +1509,18 @@ class DisneyLanguagePlayerApp {
     this._lastFinishedSubtitleReplay = null;
   }
 
+  _resolveSeekTimeForCue(cue, { resume = null } = {}) {
+    const start = Number(cue?.start) || 0;
+    const willBePaused = typeof resume === 'boolean' ? !resume : this.clock.isPaused();
+    if (!willBePaused) return start;
+    // While paused, video frame PTS rounding (e.g. 23.976fps = 41.7ms/frame) can land
+    // 1-40ms before cue.start, leaving cueIndexAt() === -1 (blank subtitle & no highlight).
+    // Nudge slightly inside the cue so the paused frame & list highlight always match.
+    const span = Number.isFinite(cue?.end) ? Math.max(0, Number(cue.end) - start) : 0;
+    const nudge = span > 0 ? Math.min(0.06, span * 0.25) : 0.04;
+    return start + nudge;
+  }
+
   async seekToCue(cue) {
     if (!cue || !Number.isFinite(cue.start)) return;
     this._cancelBookmarkClipPlayback();
@@ -1514,8 +1530,9 @@ class DisneyLanguagePlayerApp {
       this.ui.dismissChunkHover({ resume: false });
     }
     this._setSeekAnchor(cue);
-    const res = await this.clock.seek(cue.start, { cueId: cue.id });
-    log(`Seek cue -> ${cue.start.toFixed(2)}s (${res.status})`, cue.text.slice(0, 40));
+    const targetTime = this._resolveSeekTimeForCue(cue);
+    const res = await this.clock.seek(targetTime, { cueId: cue.id });
+    log(`Seek cue -> ${targetTime.toFixed(2)}s (${res.status})`, cue.text.slice(0, 40));
   }
 
   /**
@@ -2653,9 +2670,12 @@ class DisneyLanguagePlayerApp {
     if (resumedFromAutoPause) {
       seekOptions.resume = true;
     }
-    const res = await this.clock.seek(cue.start, seekOptions);
+    const targetTime = this._resolveSeekTimeForCue(cue, {
+      resume: typeof seekOptions.resume === 'boolean' ? seekOptions.resume : null,
+    });
+    const res = await this.clock.seek(targetTime, seekOptions);
     log(
-      `Hotkey [${direction}] ${time.toFixed(2)}s -> ${cue.start.toFixed(2)}s (${res.status}, landed=${Number(res.landedTime ?? 0).toFixed(2)}s)`,
+      `Hotkey [${direction}] ${time.toFixed(2)}s -> ${targetTime.toFixed(2)}s (${res.status}, landed=${Number(res.landedTime ?? 0).toFixed(2)}s)`,
       cue.text.slice(0, 40)
     );
   }

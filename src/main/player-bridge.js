@@ -20,6 +20,7 @@
   let lastExtensionSeek = null; // { targetTime, at }
   let pendingDirectSeek = null; // { at, offset, targetTime }
   let directVideoSeekUnsupported = false;
+  let playbackControlSeq = 0;
   let currentPathname = location.pathname;
   let loggedFirstProgress = false;
 
@@ -40,6 +41,7 @@
     lastExtensionSeek = null;
     pendingDirectSeek = null;
     directVideoSeekUnsupported = false;
+    playbackControlSeq += 1;
     latest.time = null;
     latest.duration = null;
     latest.rawTime = null;
@@ -439,10 +441,16 @@
   function buildSnapshot() {
     const video = videoFor(activeSession);
     if (pendingDirectSeek && video && Number.isFinite(video.currentTime)) {
-      if (performance.now() - pendingDirectSeek.at <= 1600) {
+      const nowMs = performance.now();
+      if (video.paused) {
+        // Hive does not emit TIMELINE_PROGRESS while paused; keep the direct seek offset
+        // locked while paused so stale activeSession.timeline never corrupts latest.time/offset.
+        pendingDirectSeek.at = nowMs;
+      }
+      if (video.paused || nowMs - pendingDirectSeek.at <= 1600) {
         latest.rawTime = video.currentTime;
         latest.time = Math.max(0, video.currentTime + pendingDirectSeek.offset);
-        latest.sampledAt = performance.now();
+        latest.sampledAt = nowMs;
         latest.paused = Boolean(video.paused);
         latest.seeking = Boolean(video.seeking);
       } else {
@@ -646,6 +654,9 @@
           return;
         }
         const resume = Boolean(msg.resume);
+        if (resume) {
+          playbackControlSeq += 1;
+        }
         activeExtensionCommandId = requestId;
         lastExtensionSeek = { targetTime: timeSec, at: performance.now() };
 
@@ -793,7 +804,8 @@
                 Number.isFinite(postVideo.currentTime)
               ) {
                 const earlyErr = timeSec - latest.time;
-                if (earlyErr >= 0.25 && earlyErr <= 4.8) {
+                const minEarlyErr = resume ? 0.25 : 0.02;
+                if (earlyErr >= minEarlyErr && earlyErr <= 4.8) {
                   const postOffset = latest.time - postVideo.currentTime;
                   const nudgeRaw = postVideo.currentTime + earlyErr;
                   if (isRawTimeBuffered(postVideo, nudgeRaw, 0.04, 0.18)) {
@@ -839,11 +851,16 @@
         }
         reply(true, { snapshot: buildSnapshot() });
       } else if (command === 'pause') {
+        const pauseSeq = ++playbackControlSeq;
         let handled = false;
         if (typeof activeSession.pause === 'function') {
           let result = activeSession.pause('USER');
           if (result && typeof result.then === 'function') result = await result;
           handled = result !== 'BLOCKED' && result !== 'NOT_READY';
+        }
+        if (playbackControlSeq !== pauseSeq) {
+          reply(false, { error: 'superseded-by-resume' });
+          return;
         }
         if (!handled) {
           const video = videoFor(activeSession);
@@ -858,11 +875,16 @@
         }
         reply(true, { snapshot: buildSnapshot() });
       } else if (command === 'resume') {
+        const resumeSeq = ++playbackControlSeq;
         let handled = false;
         if (typeof activeSession.resume === 'function') {
           let result = activeSession.resume('USER');
           if (result && typeof result.then === 'function') result = await result;
           handled = result !== 'BLOCKED' && result !== 'NOT_READY';
+        }
+        if (playbackControlSeq !== resumeSeq) {
+          reply(false, { error: 'superseded-by-pause' });
+          return;
         }
         if (!handled) {
           const video = videoFor(activeSession);

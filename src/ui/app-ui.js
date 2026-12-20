@@ -117,9 +117,9 @@ export function createAppUI({
       overlay.updateSettings(payload.settings);
     },
 
-    renderTime({ currentTime, primaryCue, secondaryCue, primaryIsEnglish, isRepeatReplay }) {
+    renderTime({ currentTime, primaryCue, secondaryCue, primaryIsEnglish, isRepeatReplay, isReplayActive }) {
       overlay.updateCues({ primaryCue, secondaryCue, primaryIsEnglish });
-      overlay.updateRhythmTime(currentTime, { isRepeatReplay });
+      overlay.updateRhythmTime(currentTime, { isRepeatReplay, isReplayActive });
     },
 
     toggleDragMode(slot) {

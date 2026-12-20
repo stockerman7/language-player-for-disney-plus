@@ -17,9 +17,9 @@
 Turn Disney+ into a dedicated player for language study, language learning, and shadowing with dual custom subtitles, interactive English chunk lookup, an interactive side panel transcript, subtitle bookmarks, and 0.01-second AI auto-sync.
 
 What's New (Recent Versions):
+- v1.3.5: Fixed intermittent hover-pause vs. left-click 1-shot replay conflicts by unifying the subtitle click/hover hitbox across the entire cushion area, canceling pending hover timers on pointerdown, suppressing hover re-pauses during active 1-shot replay (while keeping Rhythm pulse visible), and serializing pause/resume bridge commands; fixed Side Panel subtitle list clicks while paused so the clicked row highlights immediately and lands safely inside the cue (`+0.06s` frame-safe offset) without losing sync on consecutive paused clicks.
 - v1.3.4: Added Rhythm & Stress Visualization sub-tab inside Style (`Primary | Secondary | Rhythm`, hotkey `N`) with 3 playback modes (Always Pulse / Pulse on Repeat / Repeat Only), unified borderless mint highlight matching chunk hover (minus underline), zero-reflow micro-pulse, ±0.50s timing fine-offset (negative = earlier, positive = later) with VTT reading-tail cap, primary-subtitle pause linkage, fixed-height mode hints, and Reset to Defaults button; upgraded subtitle navigation with frame-accurate intra-buffer seeking (zero buffering spinner or 2-cue HLS keyframe snapback), `/` one-shot repeat & auto-pause at cue end, auto-releasing anchors, `event.repeat` throttling, and Side Panel hotkey forwarding; fixed multi-word chunk hover spacing notch.
 - v1.3.3: Eliminated duplicate context menu registration error (`Unchecked runtime.lastError`), hardened Service Worker / content / offscreen async callbacks and AI Sync concurrency mutex against race conditions, clarified English primary / all secondary subtitle language support in store overview, and launched bilingual GitHub Pages user guide (`docs/`).
-- v1.3.2: Instant timeline snap when opening the Side Panel (no 00:00 flash, ResizeObserver layout recovery, parallelized startup IPC, and automatic handling of dialogue gaps & progressive subtitle loading); clearer "Advanced Vocab · Uncommon Words" filter category label.
 
 Key Features:
 - Dual & Bilingual Subtitles: Display two subtitle languages at once (combining any subtitle languages provided by Disney+) with independent size, color, font weight, shadow, background opacity, line wrap, and vertical position controls. Drag subtitles directly over the video to place them where you want.
@@ -48,9 +48,9 @@ This extension is an independent tool and is not affiliated with, endorsed by, o
 디즈니플러스(디즈니+) 시청 중 영어 공부와 외국어 언어 학습·쉐도잉을 돕는 이중 자막(통합 자막), 영어 청크 호버 사전, 자막 클릭 1회 재생, 사이드 패널 대본, 북마크 구간 반복, 0.01초 정밀 AI 자동 싱크 플레이어입니다.
 
 최근 업데이트 내역:
+- v1.3.5: 자막 호버 일시 정지와 좌클릭 1회 반복 재생 간 충돌 전면 해결 — 호버 쿠션 포함 자막 전체 클릭 영역 통일, `pointerdown` 즉시 호버 타이머 차단, 1회 재생 중 호버 재일시정지·팝업 억제(리듬 펄스 유지) 및 `pause`/`resume` 명령 순서 보호; 일시 정지 상태에서 사이드 패널 자막 리스트 연속 클릭 시 하이라이트와 영상 자막이 누락되지 않도록 일시 정지 클럭 동기화 및 프레임 안전 보정(`+0.06s`)·즉시 하이라이트 반영.
 - v1.3.4: `[스타일] > [리듬]` 서브 탭 추가(단축키 `N`) — 영어 강세·운율 시각화(항상 펄스 / 반복 시 펄스 / 반복 시만, 청크 호버와 통일된 무테 민트 강조, 리플로우 0px 미세 펄스, `±0.50s` 타이밍 미세 보정 및 VTT 끝 패딩 보정, 주 자막 가림·꺼짐 연동 일시 중지, 설명 영역 높이 고정, 기본값 초기화 버튼); 자막 단위 이동 정밀화 — 로컬 버퍼 내 프레임 단위 즉시 탐색(스피너·2칸 키프레임 밀림 제거), `/` 자막 반복 1회 재생 후 자동 일시 정지, 앵커 자동 해제·`event.repeat` 중복 방지·사이드 패널 포커스 단축키 전달 강화; 다단어 청크 호버 공백 미세 홈 수정.
 - v1.3.3: 우클릭 이미지 검색 메뉴 중복 등록 오류(`Unchecked runtime.lastError`) 제거 및 서비스 워커·콘텐츠·오프스크린 비동기 콜백/AI 싱크 동시 실행 경합 방어 강화, 스토어 설명에 영어 주 자막·전 언어 보조 자막 지원 범위 명시, GitHub Pages 한/영 시각 사용법 가이드(`docs/`) 공개.
-- v1.3.2: 사이드 패널 열림 즉시 현재 재생 위치 자막으로 바로 이동하도록 개선 (00:00 첫 프레임 깜빡임 제거, 초기화 IPC 병렬화, 대사 공백·순차 자막 로딩 시 자동 복구); 청크 필터 4번째 항목명을 '고급 어휘 · 생소한 단어'로 직관화.
 
 주요 기능:
 - 이중 자막(통합 자막) & 자유 스타일: Disney+가 제공하는 모든 언어를 주 자막과 보조 자막으로 자유롭게 조합해 동시에 띄우고 크기, 색상, 굵기, 그림자, 배경 투명도, 줄바꿈, 세로 위치를 각각 조절할 수 있습니다. 영상 위에서 자막을 직접 드래그해 배치할 수도 있습니다.

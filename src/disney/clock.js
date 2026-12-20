@@ -348,15 +348,14 @@ export class ContentClock {
       } else if (
         typeof incomingRaw === 'number' &&
         typeof this._stationaryPauseRawTime === 'number' &&
-        Math.abs(incomingRaw - this._stationaryPauseRawTime) > 0.1
+        Math.abs(incomingRaw - this._stationaryPauseRawTime) > 0.02
       ) {
         this._stationaryPauseTime = incomingTime;
         this._stationaryPauseRawTime = incomingRaw;
       } else if (
         this._activeSeek &&
-        this._activeSeek.accepted &&
         typeof incomingTime === 'number' &&
-        Math.abs(incomingTime - this._activeSeek.targetTime) < 0.35
+        Math.abs(incomingTime - this._activeSeek.targetTime) < 0.5
       ) {
         this._stationaryPauseTime = incomingTime;
         this._stationaryPauseRawTime = incomingRaw;

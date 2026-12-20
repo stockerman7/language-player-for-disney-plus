@@ -246,6 +246,7 @@ export function getStyles() {
     /* ============ Chunk Mode Interactive Subtitle Tokens & Hover Popup ============ */
     .dlp-sub-layer.is-chunk-interactive {
       pointer-events: auto;
+      cursor: pointer;
       z-index: 20;
     }
 
@@ -307,6 +308,7 @@ export function getStyles() {
     /* ============ Rhythm & Prosody Visualization (Zero-Reflow Transform Only) ============ */
     .dlp-sub-layer.is-rhythm-clickable {
       pointer-events: auto;
+      cursor: pointer;
       z-index: 20;
     }
 

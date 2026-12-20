@@ -295,3 +295,47 @@ test('ContentClock settles cleanly even when HLS GOP keyframe lands up to 4.5s e
   assert.equal(res.status, 'settled');
   assert.equal(res.landedTime, 347.75);
 });
+
+test('ContentClock updates stationaryPauseTime cleanly across consecutive paused subtitle clicks', async () => {
+  const { clock, video, posted, advance } = createHarness();
+
+  video.paused = true;
+  video.currentTime = 353.4;
+  clock.ingestBridgeMessage({
+    type: 'clock',
+    snapshot: { time: 353.4, rawTime: 353.4, paused: true, seeking: false, state: 'PAUSED', sampledAt: 1000 },
+  });
+  assert.equal(clock.getTime(), 353.4);
+
+  // 1st paused click -> 358.25s
+  const p1 = clock.seek(358.25, { resume: false });
+  const cmd1 = posted.filter((m) => m.type === 'command' && m.command === 'seek')[0];
+  video.currentTime = 358.25;
+  clock.ingestBridgeMessage({
+    type: 'command-result',
+    requestId: cmd1.requestId,
+    ok: true,
+    snapshot: { time: 358.25, rawTime: 358.25, paused: true, seeking: false, state: 'PAUSED', sampledAt: 1050 },
+  });
+  advance(60);
+  advance(60);
+  const r1 = await p1;
+  assert.equal(r1.status, 'settled');
+  assert.equal(clock.getTime(), 358.25);
+
+  // 2nd paused click -> 364.09s
+  const p2 = clock.seek(364.09, { resume: false });
+  const cmd2 = posted.filter((m) => m.type === 'command' && m.command === 'seek')[1];
+  video.currentTime = 364.09;
+  clock.ingestBridgeMessage({
+    type: 'command-result',
+    requestId: cmd2.requestId,
+    ok: true,
+    snapshot: { time: 364.09, rawTime: 364.09, paused: true, seeking: false, state: 'PAUSED', sampledAt: 1200 },
+  });
+  advance(60);
+  advance(60);
+  const r2 = await p2;
+  assert.equal(r2.status, 'settled');
+  assert.equal(clock.getTime(), 364.09);
+});
