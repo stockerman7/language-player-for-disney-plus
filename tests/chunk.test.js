@@ -1535,3 +1535,242 @@ test('SubtitlesTab recovers pending initial scroll via ResizeObserver, dialogue 
     else globalThis.cancelAnimationFrame = prevCaf;
   }
 });
+
+test('promoteWordLookupToCueChunks upgrades hidden filtered-out AI chunk to source=user so underline appears immediately', () => {
+  const cueText = 'Everything these days gettin so disconnected.';
+  const immersionFilter = {
+    preset: 'immersion',
+    categories: {
+      idiom_phrasal: true,
+      spoken_expr: true,
+      cultural_icon: true,
+      advanced_vocab: false,
+    },
+  };
+  const existingAiChunks = [
+    {
+      surface: 'disconnected',
+      baseForm: 'disconnected',
+      category: 'advanced_vocab',
+      meaningEn: 'Lacking emotional connection or community.',
+      subChunks: [],
+      source: 'ai',
+    },
+  ];
+
+  // Hidden by Immersion preset before Opt+Hover
+  assert.equal(filterChunksBySettings(existingAiChunks, immersionFilter).length, 0);
+
+  // Manual Opt+Hover promotes the hidden AI chunk in-place to source: 'user'
+  const res = promoteWordLookupToCueChunks(cueText, existingAiChunks, {
+    word: 'disconnected',
+    baseForm: 'disconnected',
+    meaningEn: 'Lacking emotional connection with others.',
+    chunkFilter: immersionFilter,
+  });
+
+  assert.equal(res.promoted, true);
+  assert.equal(res.chunks.length, 1);
+  assert.equal(res.chunks[0].source, 'user');
+  assert.equal(res.chunks[0].category, 'advanced_vocab');
+
+  // Now protected from category filter -> dotted underline renders!
+  const visible = filterChunksBySettings(res.chunks, immersionFilter);
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].surface, 'disconnected');
+
+  // Calling again on an already-user-promoted chunk is a clean no-op
+  const res2 = promoteWordLookupToCueChunks(cueText, res.chunks, {
+    word: 'disconnected',
+    baseForm: 'disconnected',
+    meaningEn: 'Lacking emotional connection with others.',
+    chunkFilter: immersionFilter,
+  });
+  assert.equal(res2.promoted, false);
+});
+
+test('SubtitleOverlay handleHoverModifier supports remote Side Panel Opt/Alt, space-span snapping, and keeps word peek open on Alt release', async () => {
+  const makeEl = (tag) => {
+    const classes = new Set();
+    const listeners = new Map();
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      children: [],
+      style: {
+        setProperty(k, v) {
+          this[k] = v;
+        },
+      },
+      dataset: {},
+      _text: '',
+      get className() {
+        return [...classes].join(' ');
+      },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      get textContent() {
+        return this._text;
+      },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        if (this._text === '') this.children = [];
+      },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+        contains: (c) => classes.has(c),
+      },
+      setAttribute() {},
+      getBoundingClientRect: () => ({ left: 200, top: 400, right: 260, bottom: 430, width: 60, height: 30 }),
+      contains(target) {
+        if (target === el) return true;
+        return this.children.some((c) => c && typeof c.contains === 'function' && c.contains(target));
+      },
+      closest(selector) {
+        if (selector === '.dlp-sub-token' && classes.has('dlp-sub-token')) return el;
+        return null;
+      },
+      appendChild(child) {
+        if (child && child._isFrag) this.children.push(...child.children);
+        else if (child) this.children.push(child);
+        return child;
+      },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
+      addEventListener(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      dispatch(ev, eventObj = {}) {
+        for (const fn of listeners.get(ev) || []) fn(eventObj);
+      },
+    };
+    return el;
+  };
+
+  const prevDocument = globalThis.document;
+  const prevWindow = globalThis.window;
+  const winListeners = new Map();
+
+  globalThis.document = {
+    documentElement: { clientWidth: 1280, clientHeight: 720 },
+    createElement: (tag) => makeEl(tag),
+    createElementNS: (_ns, tag) => makeEl(tag),
+    createTextNode: (t) => ({ textContent: String(t) }),
+    createDocumentFragment: () => ({
+      _isFrag: true,
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+      },
+    }),
+  };
+  globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 720,
+    addEventListener(ev, fn) {
+      if (!winListeners.has(ev)) winListeners.set(ev, []);
+      winListeners.get(ev).push(fn);
+    },
+    removeEventListener(ev, fn) {
+      const list = winListeners.get(ev);
+      if (list) {
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+    },
+  };
+
+  try {
+    const { SubtitleOverlay } = await import('../src/ui/overlay.js');
+    const root = makeEl('div');
+    let pauseCalls = 0;
+    const lookedUpWords = [];
+
+    const overlay = new SubtitleOverlay({
+      root,
+      onChangeVerticalPos: () => {},
+      getCueChunks: () => ({
+        source: 'ai',
+        chunks: [
+          {
+            surface: 'hot flash',
+            baseForm: 'hot flash',
+            meaningEn: 'A sudden feeling of warmth.',
+            subChunks: [],
+            source: 'ai',
+          },
+        ],
+      }),
+      getCachedWordMeaning: ({ word }) => ({
+        baseForm: word,
+        meaningEn: `Meaning of ${word}`,
+      }),
+      onLookupWord: async ({ word }) => {
+        lookedUpWords.push(word);
+        return { ok: true, baseForm: word, meaningEn: `Meaning of ${word}`, promoted: false };
+      },
+      onHoverPause: () => {
+        pauseCalls += 1;
+        return true;
+      },
+    });
+
+    const settings = {
+      enabled: true,
+      chunkEnabled: true,
+      chunkApi: { apiKey: 'test-key' },
+      chunkFilter: { categories: { idiom_phrasal: true, spoken_expr: true, cultural_icon: true, advanced_vocab: true } },
+      rhythm: { enabled: false },
+      primary: { hidden: false, language: 'en', verticalPos: 10, scale: 1, color: '#fff', weightLevel: 3, shadowLevel: 2, bgOpacity: 40, lineWrap: 'multi' },
+      secondary: { hidden: true, language: 'none', verticalPos: 22, scale: 1, color: '#fff', weightLevel: 3, shadowLevel: 2, bgOpacity: 40, lineWrap: 'multi' },
+    };
+
+    overlay.updateSettings(settings);
+    overlay.updateCues({
+      primaryCue: { id: 'cue-1', start: 1, end: 4, text: 'Having a hot flash.' },
+      secondaryCue: null,
+      primaryIsEnglish: true,
+    });
+
+    // Find the space token inside multi-word chunk "hot flash" (between "hot" and "flash")
+    const spaceIdx = overlay._renderedTokens.findIndex(
+      (t) => t.type === 'space' && t.chunkIndex === 0
+    );
+    assert.ok(spaceIdx >= 0);
+    const spaceEl = overlay._renderedTokenEls[spaceIdx];
+    assert.ok(spaceEl);
+
+    // 1) pointerover WITHOUT prior pointerenter still marks _pointerOverPrimaryZone = true
+    overlay._layers.primary.textEl.dispatch('pointerover', { target: spaceEl, altKey: false });
+    assert.equal(overlay._pointerOverPrimaryZone, true);
+
+    // 2) Remote Alt down from Side Panel while cursor sits on the space span snaps to adjacent word "hot"
+    overlay.handleHoverModifier({ phase: 'down', modifier: 'Alt' });
+    assert.ok(overlay._activeHoverKey.startsWith('word:'));
+    assert.equal(overlay._popup.isVisible(), true);
+    assert.equal(pauseCalls, 1);
+
+    // 3) Releasing Alt does NOT overwrite the single-word peek back to parent chunk
+    const activeWordKey = overlay._activeHoverKey;
+    overlay.handleHoverModifier({ phase: 'up', modifier: 'Alt' });
+    assert.equal(overlay._activeHoverKey, activeWordKey);
+    assert.equal(overlay._popup.isVisible(), true);
+
+    overlay.destroy();
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});

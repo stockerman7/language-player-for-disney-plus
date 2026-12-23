@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Language Player for Disney+
 
-> Last Updated: 2026-12-20
+> Last Updated: 2026-12-23
 
 ## Store Listing
 
@@ -18,11 +18,11 @@ Turn Disney+ into a dedicated player for language study, language learning, and 
 
 What's New (Recent Versions):
 
+- v1.3.6: Fixed missing underlines after manual Alt(Option)+Hover lookups by promoting hidden filtered-out AI chunks to user-protected chunks, preserving user-promoted chunks during background AI batch merges, and promoting wildcard-cached words without redundant API calls; forwarded `Space` (play/pause) and hover modifiers (`Alt`/`Shift`/`Control`) from the focused Side Panel to the active Disney+ tab; improved hover pause reliability on direct `pointerover` entry, snapped multi-word chunk space-gap Alt(Option)+Hover to adjacent words, kept single-word popups open after releasing Alt/Option, and added `event.code` modifier checks for macOS/IME compatibility.
+
 - v1.3.5: Fixed intermittent hover-pause vs. left-click 1-shot replay conflicts by unifying the subtitle click/hover hitbox across the entire cushion area, canceling pending hover timers on pointerdown, suppressing hover re-pauses during active 1-shot replay (while keeping Rhythm pulse visible), and serializing pause/resume bridge commands; fixed Side Panel subtitle list clicks while paused so the clicked row highlights immediately and lands safely inside the cue (`+0.06s` frame-safe offset) without losing sync on consecutive paused clicks.
 
 - v1.3.4: Added Rhythm & Stress Visualization sub-tab inside Style (`Primary | Secondary | Rhythm`, hotkey `N`) with 3 playback modes (Always Pulse / Pulse on Repeat / Repeat Only), unified borderless mint highlight matching chunk hover (minus underline), zero-reflow micro-pulse, ±0.50s timing fine-offset (negative = earlier, positive = later) with VTT reading-tail cap, primary-subtitle pause linkage, fixed-height mode hints, and Reset to Defaults button; upgraded subtitle navigation with frame-accurate intra-buffer seeking (zero buffering spinner or 2-cue HLS keyframe snapback), `/` one-shot repeat & auto-pause at cue end, auto-releasing anchors, `event.repeat` throttling, and Side Panel hotkey forwarding; fixed multi-word chunk hover spacing notch.
-
-- v1.3.3: Eliminated duplicate context menu registration error (`Unchecked runtime.lastError`), hardened Service Worker / content / offscreen async callbacks and AI Sync concurrency mutex against race conditions, clarified English primary / all secondary subtitle language support in store overview, and launched bilingual GitHub Pages user guide (`docs/`).
 
 Key Features:
 
@@ -67,11 +67,11 @@ This extension is an independent tool and is not affiliated with, endorsed by, o
 
 최근 업데이트 내역:
 
+- v1.3.6: 수동 `Alt(Option)+호버` 분석 완료 후 간헐적 밑줄 누락 해결(필터로 숨겨진 기존 AI 청크를 `source: 'user'`로 승격, 백그라운드 AI 배치 병합 시 사용자 청크 덮어쓰기 방지, 교차 문장 캐시 `*|단어` 적중 시 즉시 승격); 사이드 패널 포커스 상태에서도 `Space`(재생/일시정지) 및 `Alt`/`Shift`/`Control` 호버 수식키가 Disney+ 탭으로 정상 전달되도록 보강; `pointerover` 직접 진입 시 호버 일시 정지 보정, 다단어 청크 공백 위 `Opt` 인접 단어 자동 스냅, `Alt` 해제 후 단일 단어 말풍선 유지, macOS/IME 호환 `event.code` 판별 추가.
+
 - v1.3.5: 자막 호버 일시 정지와 좌클릭 1회 반복 재생 간 충돌 전면 해결 — 호버 쿠션 포함 자막 전체 클릭 영역 통일, `pointerdown` 즉시 호버 타이머 차단, 1회 재생 중 호버 재일시정지·팝업 억제(리듬 펄스 유지) 및 `pause`/`resume` 명령 순서 보호; 일시 정지 상태에서 사이드 패널 자막 리스트 연속 클릭 시 하이라이트와 영상 자막이 누락되지 않도록 일시 정지 클럭 동기화 및 프레임 안전 보정(`+0.06s`)·즉시 하이라이트 반영.
 
 - v1.3.4: `[스타일] > [리듬]` 서브 탭 추가(단축키 `N`) — 영어 강세·운율 시각화(항상 펄스 / 반복 시 펄스 / 반복 시만, 청크 호버와 통일된 무테 민트 강조, 리플로우 0px 미세 펄스, `±0.50s` 타이밍 미세 보정 및 VTT 끝 패딩 보정, 주 자막 가림·꺼짐 연동 일시 중지, 설명 영역 높이 고정, 기본값 초기화 버튼); 자막 단위 이동 정밀화 — 로컬 버퍼 내 프레임 단위 즉시 탐색(스피너·2칸 키프레임 밀림 제거), `/` 자막 반복 1회 재생 후 자동 일시 정지, 앵커 자동 해제·`event.repeat` 중복 방지·사이드 패널 포커스 단축키 전달 강화; 다단어 청크 호버 공백 미세 홈 수정.
-
-- v1.3.3: 우클릭 이미지 검색 메뉴 중복 등록 오류(`Unchecked runtime.lastError`) 제거 및 서비스 워커·콘텐츠·오프스크린 비동기 콜백/AI 싱크 동시 실행 경합 방어 강화, 스토어 설명에 영어 주 자막·전 언어 보조 자막 지원 범위 명시, GitHub Pages 한/영 시각 사용법 가이드(`docs/`) 공개.
 
 주요 기능:
 

@@ -146,6 +146,10 @@ export function createAppUI({
       overlay.dismissHover(options);
     },
 
+    handleRemoteHoverModifier(payload) {
+      overlay.handleHoverModifier(payload);
+    },
+
     showChunkCachePrompt(options) {
       host.setVisible(true);
       overlay.dismissHover({ resume: false });

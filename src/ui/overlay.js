@@ -154,6 +154,8 @@ export class SubtitleOverlay {
       root,
       onPointerEnter: () => {
         this._clearLeaveTimer();
+        this._clearDwellTimer();
+        this._pendingTargetKey = '';
       },
       onPointerLeave: () => {
         this._scheduleHoverLeave();
@@ -314,6 +316,14 @@ export class SubtitleOverlay {
 
     textEl.addEventListener('pointerover', (e) => {
       if (!this._isChunkInteractive()) return;
+      if (!this._pointerOverPrimaryZone) {
+        this._pointerOverPrimaryZone = true;
+        this._syncRhythmHoverPauseClass();
+        this._clearLeaveTimer();
+        if (!this._suppressHoverDuringReplay) {
+          this._scheduleZonePause();
+        }
+      }
       const target = e.target && e.target.closest ? e.target.closest('.dlp-sub-token') : null;
       if (!target || !textEl.contains(target)) {
         this._lastHoveredTokenEl = null;
@@ -341,48 +351,27 @@ export class SubtitleOverlay {
     // pressing Control while hovering clears that word/chunk's cache for fresh Alt+Hover re-analysis.
     this._onAltKeyDown = (e) => {
       if (e.repeat) return;
-      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
+      const isCtrl = e.key === 'Control' || e.code === 'ControlLeft' || e.code === 'ControlRight';
+      const isShift = e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight';
+      const isAlt = e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight';
+
+      if (isCtrl && !e.altKey && !e.metaKey && !e.shiftKey) {
+        this.handleHoverModifier({ phase: 'down', modifier: 'Control' });
         return;
       }
-      if (!textEl.contains(this._lastHoveredTokenEl)) return;
-
-      if (e.key === 'Control' && !e.altKey && !e.metaKey && !e.shiftKey) {
-        this._clearHoveredCacheFromTokenEl(this._lastHoveredTokenEl);
+      if (isShift && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        this.handleHoverModifier({ phase: 'down', modifier: 'Shift' });
         return;
       }
-
-      if (e.key === 'Shift' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        this._removeHoveredChunkFromTokenEl(this._lastHoveredTokenEl);
-        return;
-      }
-
-      if (e.key !== 'Alt') return;
-      const resolved = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
-        forceSingleWord: true,
-      });
-      if (resolved && resolved.key !== this._activeHoverKey) {
-        this._clearDwellTimer();
-        this._pendingTargetKey = '';
-        this._activateHoverTarget(resolved);
+      if (isAlt && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        this.handleHoverModifier({ phase: 'down', modifier: 'Alt' });
       }
     };
 
     this._onAltKeyUp = (e) => {
-      if (e.key !== 'Alt') return;
-      if (this._popup.isPointerInside()) return; // Keep word popup open while user is moving to click means/image
-      if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
-        return;
-      }
-      if (!textEl.contains(this._lastHoveredTokenEl)) return;
-      // If hovering a word inside a chunk, snap smoothly back to the parent chunk on Alt release
-      const parentChunk = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
-        forceSingleWord: false,
-      });
-      if (parentChunk && parentChunk.key !== this._activeHoverKey) {
-        this._clearDwellTimer();
-        this._pendingTargetKey = '';
-        this._activateHoverTarget(parentChunk);
-      }
+      const isAlt = e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight';
+      if (!isAlt) return;
+      this.handleHoverModifier({ phase: 'up', modifier: 'Alt' });
     };
 
     window.addEventListener('keydown', this._onAltKeyDown, { passive: true });
@@ -405,6 +394,59 @@ export class SubtitleOverlay {
         this._onReplayCue(cue);
       }
     });
+  }
+
+  /**
+   * Handle Alt/Option, Shift, or Control hover modifiers from either the Disney+ page
+   * window or forwarded from the Chrome Side Panel when Side Panel holds keyboard focus.
+   */
+  handleHoverModifier({ phase = 'down', modifier = '' } = {}) {
+    const textEl = this._layers?.primary?.textEl;
+    if (!textEl) return;
+    if (!this._isChunkInteractive() || !this._pointerOverPrimaryZone || !this._lastHoveredTokenEl) {
+      return;
+    }
+    if (!textEl.contains(this._lastHoveredTokenEl)) return;
+
+    if (phase === 'down') {
+      if (modifier === 'Control') {
+        this._clearHoveredCacheFromTokenEl(this._lastHoveredTokenEl);
+        return;
+      }
+      if (modifier === 'Shift') {
+        this._removeHoveredChunkFromTokenEl(this._lastHoveredTokenEl);
+        return;
+      }
+      if (modifier === 'Alt') {
+        const resolved = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
+          forceSingleWord: true,
+        });
+        if (resolved && resolved.key !== this._activeHoverKey) {
+          this._clearDwellTimer();
+          this._pendingTargetKey = '';
+          this._activateHoverTarget(resolved);
+        }
+      }
+      return;
+    }
+
+    if (phase === 'up' && modifier === 'Alt') {
+      // Keep an active single-word Alt/Option peek open after releasing Alt so the user can
+      // read the definition or move the pointer into the popup without holding Alt down.
+      // Moving to another token or leaving the subtitle restores normal chunk hover naturally.
+      if (this._activeHoverKey.startsWith('word:') && this._popup.isVisible()) {
+        return;
+      }
+      if (this._popup.isPointerInside()) return;
+      const parentChunk = this._resolveTargetFromTokenEl(this._lastHoveredTokenEl, {
+        forceSingleWord: false,
+      });
+      if (parentChunk && parentChunk.key !== this._activeHoverKey) {
+        this._clearDwellTimer();
+        this._pendingTargetKey = '';
+        this._activateHoverTarget(parentChunk);
+      }
+    }
   }
 
   _clearZonePauseTimer() {
@@ -462,18 +504,38 @@ export class SubtitleOverlay {
 
     const tok = this._renderedTokens[tokIdx];
 
-    // When Alt/Option is held, inspect the exact single word under the cursor even if it is inside a chunk
-    if (forceSingleWord && tok && tok.type === 'word') {
-      return {
-        key: `word:${tokIdx}`,
-        tokenIdx: tokIdx,
-        isInsideChunk: Number.isFinite(chunkIdx) && chunkIdx >= 0,
-        elements: [tokenEl],
-        data: {
-          kind: 'word',
-          word: tok.text,
-        },
-      };
+    // When Alt/Option is held, inspect the exact single word under the cursor even if it is inside a chunk.
+    // If the pointer happens to rest on a space/punctuation span inside a multi-word chunk,
+    // snap cleanly to the nearest adjacent word token in the same chunk.
+    if (forceSingleWord && tok) {
+      let wordTokIdx = tok.type === 'word' ? tokIdx : -1;
+      if (wordTokIdx < 0 && Number.isFinite(chunkIdx) && chunkIdx >= 0) {
+        for (const delta of [-1, 1, -2, 2]) {
+          const candIdx = tokIdx + delta;
+          const cand =
+            candIdx >= 0 && candIdx < this._renderedTokens.length
+              ? this._renderedTokens[candIdx]
+              : null;
+          if (cand && cand.type === 'word' && cand.chunkIndex === chunkIdx) {
+            wordTokIdx = candIdx;
+            break;
+          }
+        }
+      }
+      if (wordTokIdx >= 0) {
+        const wordTok = this._renderedTokens[wordTokIdx];
+        const wordEl = this._renderedTokenEls[wordTokIdx] || tokenEl;
+        return {
+          key: `word:${wordTokIdx}`,
+          tokenIdx: wordTokIdx,
+          isInsideChunk: Number.isFinite(chunkIdx) && chunkIdx >= 0,
+          elements: [wordEl],
+          data: {
+            kind: 'word',
+            word: wordTok.text,
+          },
+        };
+      }
     }
 
     if (Number.isFinite(chunkIdx) && chunkIdx >= 0 && chunkIdx < this._matchedChunks.length) {

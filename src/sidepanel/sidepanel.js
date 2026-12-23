@@ -280,8 +280,22 @@ class SidePanelController {
       });
     }
 
+    const isTextInputTarget = (target) => {
+      if (!target || typeof target !== 'object') return false;
+      const tag = String(target.tagName || '').toUpperCase();
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return true;
+      if (tag === 'INPUT') {
+        const inputType = String(target.type || 'text').toLowerCase();
+        if (!['range', 'checkbox', 'radio', 'button', 'color'].includes(inputType)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     // Cmd+F / Ctrl+F inside Side Panel opens the subtitle search popup right below the [자막] tab;
-    // also forward playback hotkeys (, / . etc.) when Side Panel controls hold focus
+    // also forward Space (play/pause), hover modifiers (Alt/Shift/Control), and playback hotkeys
+    // (, / . etc.) when Side Panel controls hold focus.
     window.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyF' || e.key.toLowerCase() === 'f')) {
         e.preventDefault();
@@ -296,19 +310,43 @@ class SidePanelController {
         this.subtitlesTab.closeFind();
         return;
       }
-      if (this._isRecordingHotkey || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (this._isRecordingHotkey) return;
       if (!this.connected || !this.playbackActive || this.settings.get().enabled === false) return;
 
-      const target = e.target;
-      if (target && typeof target === 'object') {
-        const tag = String(target.tagName || '').toUpperCase();
-        if (tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
-        if (tag === 'INPUT') {
-          const inputType = String(target.type || 'text').toLowerCase();
-          if (!['range', 'checkbox', 'radio', 'button', 'color'].includes(inputType)) {
-            return;
-          }
+      const inTextInput = isTextInputTarget(e.target);
+
+      // Forward pure hover modifier keys (Opt/Alt, Shift, Control) so manual chunk hover,
+      // chunk removal, and item cache clearing work seamlessly even while Side Panel has focus.
+      if (!inTextInput && !e.repeat) {
+        const isAlt = e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight';
+        const isShift = e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight';
+        const isCtrl = e.key === 'Control' || e.code === 'ControlLeft' || e.code === 'ControlRight';
+        if (isAlt && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          this._sendToActiveTab({ type: 'DLP_HOVER_MODIFIER', phase: 'down', modifier: 'Alt' });
+          return;
         }
+        if (isShift && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          this._sendToActiveTab({ type: 'DLP_HOVER_MODIFIER', phase: 'down', modifier: 'Shift' });
+          return;
+        }
+        if (isCtrl && !e.altKey && !e.metaKey && !e.shiftKey) {
+          this._sendToActiveTab({ type: 'DLP_HOVER_MODIFIER', phase: 'down', modifier: 'Control' });
+          return;
+        }
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (inTextInput) return;
+
+      // Forward Space to toggle Disney+ video play/pause instead of clicking a focused Side Panel button
+      if (e.code === 'Space' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) {
+          this._sendToActiveTab({ type: 'DLP_TOGGLE_PLAY' });
+        }
+        return;
       }
 
       const hotkeys = this.settings.get().hotkeys;
@@ -338,6 +376,21 @@ class SidePanelController {
       this._lastPanelHotkeyCode = code;
       this._lastPanelHotkeyAt = nowMs;
       this._sendToActiveTab({ type: 'DLP_HOTKEY_ACTION', action: matchedAction });
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (this._isRecordingHotkey) return;
+      if (!this.connected || !this.playbackActive || this.settings.get().enabled === false) return;
+      const inTextInput = isTextInputTarget(e.target);
+      if (!inTextInput && e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const isAlt = e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight';
+      if (isAlt) {
+        this._sendToActiveTab({ type: 'DLP_HOVER_MODIFIER', phase: 'up', modifier: 'Alt' });
+      }
     });
 
     // Settings updates (from either this Side Panel or shortcut/content script)

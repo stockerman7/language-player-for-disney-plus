@@ -568,6 +568,30 @@ class DisneyLanguagePlayerApp {
         return;
       }
 
+      if (message.type === 'DLP_TOGGLE_PLAY') {
+        if (this.isPlaybackActive()) {
+          this._togglePlayPause();
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (message.type === 'DLP_HOVER_MODIFIER' && typeof message.modifier === 'string') {
+        if (
+          this.isPlaybackActive() &&
+          this.isEnabled() &&
+          this.ui &&
+          typeof this.ui.handleRemoteHoverModifier === 'function'
+        ) {
+          this.ui.handleRemoteHoverModifier({
+            phase: message.phase === 'up' ? 'up' : 'down',
+            modifier: message.modifier,
+          });
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (message.type === 'DLP_SET_BOOKMARK_FILTER') {
         const next = Boolean(message.active);
         if (next !== this._bookmarkFilterActive) {
@@ -1224,6 +1248,21 @@ class DisneyLanguagePlayerApp {
     }
   }
 
+  _togglePlayPause() {
+    if (!this.clock) return;
+    if (this.clock.isPaused()) {
+      if (this.ui && typeof this.ui.dismissChunkHover === 'function') {
+        this.ui.dismissChunkHover({ resume: false });
+      }
+      this.clock.resume();
+    } else {
+      if (this._activeClipStop) {
+        this._cancelBookmarkClipPlayback();
+      }
+      this.clock.pause();
+    }
+  }
+
   handleHotkeyAction(action) {
     if (action === 'previous' || action === 'repeat' || action === 'next') {
       this.handleSeekAction(action);
@@ -1736,21 +1775,34 @@ class DisneyLanguagePlayerApp {
           : [];
       let merged = incoming;
       if (userChunks.length > 0) {
-        const seen = new Set(
-          incoming.map((c) =>
-            String(c?.surface || '')
-              .trim()
-              .toLowerCase()
-              .replace(/\s+/g, ' ')
-          )
-        );
-        merged = [...incoming];
+        const userBySurface = new Map();
         for (const uc of userChunks) {
           const key = String(uc.surface || '')
             .trim()
             .toLowerCase()
             .replace(/\s+/g, ' ');
-          if (key && !seen.has(key)) {
+          if (key) userBySurface.set(key, uc);
+        }
+        const seen = new Set();
+        merged = incoming.map((c) => {
+          const key = String(c?.surface || '')
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, ' ');
+          if (key) seen.add(key);
+          if (key && userBySurface.has(key)) {
+            const uc = userBySurface.get(key);
+            return {
+              ...c,
+              baseForm: c.baseForm || uc.baseForm,
+              meaningEn: c.meaningEn || uc.meaningEn,
+              source: 'user',
+            };
+          }
+          return c;
+        });
+        for (const [key, uc] of userBySurface.entries()) {
+          if (!seen.has(key)) {
             seen.add(key);
             merged.push(uc);
           }
@@ -1804,6 +1856,7 @@ class DisneyLanguagePlayerApp {
       word,
       baseForm,
       meaningEn,
+      chunkFilter: this.settings.get().chunkFilter,
     });
     if (!res.promoted) {
       return false;
@@ -1820,51 +1873,6 @@ class DisneyLanguagePlayerApp {
     const trackKey = getStableChunkTrackKey(primary?.track);
     saveEpisodeChunkCache(location.pathname, trackKey, this._chunkCache);
     this._pushStateToSidePanel();
-    return true;
-  }
-
-  _clearChunkCacheItem({ cue, word = '', chunk = null } = {}) {
-    if (!cue || !cue.id) return false;
-    let clearedAnything = false;
-
-    if (chunk && (chunk.surface || chunk.baseForm)) {
-      if (this._removeChunkFromCue({ cue, chunk })) {
-        clearedAnything = true;
-      }
-    }
-
-    const wordsToClear = new Set();
-    const collectWords = (str) => {
-      const normFull = normalizeTokenWord(str);
-      if (normFull) wordsToClear.add(normFull);
-      for (const piece of String(str || '').split(/[^A-Za-z0-9'’-]+/)) {
-        const n = normalizeTokenWord(piece);
-        if (n) wordsToClear.add(n);
-      }
-    };
-    collectWords(word);
-    if (chunk) {
-      collectWords(chunk.surface);
-      collectWords(chunk.baseForm);
-    }
-
-    for (const norm of wordsToClear) {
-      const exactKey = `${cue.id}|${norm}`;
-      const wildKey = `*|${norm}`;
-      if (this._wordMeaningCache.delete(exactKey)) clearedAnything = true;
-      if (this._wordMeaningCache.delete(wildKey)) clearedAnything = true;
-      if (this._wordLookupFailedUntil.delete(exactKey)) clearedAnything = true;
-    }
-
-    if (this.ui && typeof this.ui.showToast === 'function') {
-      this.ui.showToast(
-        t(
-          'toastChunkItemCacheCleared',
-          null,
-          'Cleared chunk cache · Hold Alt(Option)+Hover to re-analyze'
-        )
-      );
-    }
     return true;
   }
 
@@ -1949,8 +1957,12 @@ class DisneyLanguagePlayerApp {
     if (!norm) return { ok: false };
 
     const exactKey = `${cue?.id || ''}|${norm}`;
-    const existing = this._wordMeaningCache.get(exactKey);
+    const existing =
+      this._wordMeaningCache.get(exactKey) || this._wordMeaningCache.get(`*|${norm}`);
     if (existing) {
+      if (!this._wordMeaningCache.has(exactKey)) {
+        this._wordMeaningCache.set(exactKey, existing);
+      }
       const promoted = this._promoteWordLookupToChunkCache(cue, {
         word: cleanWord,
         baseForm: existing.baseForm,

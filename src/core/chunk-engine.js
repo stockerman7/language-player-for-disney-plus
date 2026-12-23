@@ -423,7 +423,7 @@ function wordsMatchInflected(surfaceWord, baseWord) {
 export function promoteWordLookupToCueChunks(
   cueText,
   existingChunks = [],
-  { word = '', baseForm = '', meaningEn = '' } = {}
+  { word = '', baseForm = '', meaningEn = '', chunkFilter = null } = {}
 ) {
   const cleanWord = String(word || '').trim();
   const cleanBase = String(baseForm || cleanWord).trim();
@@ -435,7 +435,10 @@ export function promoteWordLookupToCueChunks(
   }
 
   const rawTokens = tokenizeSubtitleText(String(cueText));
-  const { tokens } = mapChunksToTokens(rawTokens, prev);
+  // Only currently VISIBLE chunks should block overlaps; AI chunks hidden by the active
+  // display filter (e.g. advanced_vocab OFF in Immersion preset) must still be promotable.
+  const visibleExisting = chunkFilter ? filterChunksBySettings(prev, chunkFilter) : prev;
+  const { tokens } = mapChunksToTokens(rawTokens, visibleExisting);
   const normHovered = normalizeTokenWord(cleanWord);
 
   const wordIndices = [];
@@ -528,17 +531,36 @@ export function promoteWordLookupToCueChunks(
   }
 
   const normSurface = surface.toLowerCase().replace(/\s+/g, ' ');
-  if (
-    prev.some(
-      (c) =>
-        c &&
-        String(c.surface || '')
-          .trim()
-          .toLowerCase()
-          .replace(/\s+/g, ' ') === normSurface
-    )
-  ) {
-    return { promoted: false, chunks: prev };
+  const existingIdx = prev.findIndex(
+    (c) =>
+      c &&
+      String(c.surface || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ') === normSurface
+  );
+  if (existingIdx >= 0) {
+    const existing = prev[existingIdx];
+    if (existing.source === 'user') {
+      return { promoted: false, chunks: prev };
+    }
+    // Upgrade a hidden (filtered-out) AI/fallback chunk to source: 'user' so it bypasses
+    // category filters and gets a dotted underline immediately.
+    const upgraded = {
+      ...existing,
+      surface,
+      baseForm: cleanBase || existing.baseForm || surface,
+      meaningEn: cleanMeaning || existing.meaningEn || '',
+      subChunks: Array.isArray(existing.subChunks) ? existing.subChunks : [],
+      source: 'user',
+    };
+    const next = prev.slice();
+    next[existingIdx] = upgraded;
+    return {
+      promoted: true,
+      chunk: upgraded,
+      chunks: next,
+    };
   }
 
   const newChunk = {
