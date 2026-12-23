@@ -16,6 +16,7 @@ import { SubtitlesTab } from '../ui/tab-subtitles.js';
 import { SettingsTab } from '../ui/tab-settings.js';
 import { HotkeysTab } from '../ui/tab-hotkeys.js';
 import { ApiTab } from '../ui/tab-api.js';
+import { attachSidePanelPointerAutoBlur } from './focus-guard.js';
 
 const EMPTY_ADAPTER_STATE = {
   generation: 0,
@@ -125,6 +126,7 @@ class SidePanelController {
     this._isRecordingHotkey = false;
     this._lastPanelHotkeyCode = '';
     this._lastPanelHotkeyAt = 0;
+    this._detachPointerAutoBlur = null;
 
     this._hotkeysProxy = {
       setRecording: (recording) => {
@@ -227,6 +229,7 @@ class SidePanelController {
   async init() {
     // Activate [자막] panel immediately at t=0ms so flex layout height is ready before IPC completes
     this._selectTab('subtitles');
+    this._detachPointerAutoBlur = attachSidePanelPointerAutoBlur(document, window);
 
     // Header Extension ON/OFF toggle
     this._enabledSwitch.addEventListener('click', async () => {
@@ -550,6 +553,10 @@ class SidePanelController {
     // Clean up drag mode / hotkey recording / session audio stream when Side Panel closes
     window.addEventListener('pagehide', () => {
       this._closing = true;
+      if (this._detachPointerAutoBlur) {
+        this._detachPointerAutoBlur();
+        this._detachPointerAutoBlur = null;
+      }
       this._stopSessionAudioStream();
       this._clearRetryTimers();
       if (this._healthTimer) {
