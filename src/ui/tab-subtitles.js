@@ -533,7 +533,7 @@ export class SubtitlesTab {
     });
     this._sizeWrap.append(sizeIcon, this._sizeRange);
 
-    rightControls.append(this._sizeWrap, this._aiDeltaBtn, this._findToggleBtn, this._starFilterBtn);
+    rightControls.append(this._aiDeltaBtn, this._sizeWrap, this._findToggleBtn, this._starFilterBtn);
     topRow.append(this._statusBadge, rightControls);
 
     toolbar.append(topRow);

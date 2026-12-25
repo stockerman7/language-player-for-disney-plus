@@ -13,7 +13,7 @@ import { formatTimestampPrecise } from '../src/core/subtitles.js';
 import { bandpassVoice, computeRmsEnvelope } from '../src/core/audio-capture.js';
 import { extractTranscribeWords } from '../src/background/gemini-client.js';
 import { DisneySubtitleAdapter } from '../src/disney/adapter.js';
-import { sanitizeSettings, GEMINI_MODELS } from '../src/storage/settings.js';
+import { sanitizeSettings, shouldResetAiSyncForEpisode, GEMINI_MODELS } from '../src/storage/settings.js';
 import { extractEpisodeKey, trimAiSyncCache } from '../src/storage/ai-sync-cache.js';
 
 test('refineTimestampWithEnvelope snaps coarse timestamps to exact 0.01s acoustic onset/offset', () => {
@@ -264,4 +264,32 @@ test('gemini-3.5-transcribe WordInfo duration parsing, clip-edge exclusion, voic
   // Compare steady-state bin (index 5)
   assert.ok(voiceEnv[5] > 0.55, `Expected 1kHz speech preserved, got ${voiceEnv[5]}`);
   assert.ok(bassEnv[5] < 0.08, `Expected 60Hz bass strongly attenuated, got ${bassEnv[5]}`);
+});
+
+test('AI Auto-Sync resets to OFF by default on next episode or non-playback route', () => {
+  // Enabled on episode A: stays ON for episode A, resets to OFF for episode B or non-playback route
+  const sEpA = sanitizeSettings({
+    aiSync: { enabled: true, enabledEpisodeKey: 'ep-a' },
+  });
+  assert.equal(sEpA.aiSync.enabled, true);
+  assert.equal(sEpA.aiSync.enabledEpisodeKey, 'ep-a');
+
+  assert.equal(shouldResetAiSyncForEpisode(sEpA.aiSync, 'ep-a'), false);
+  assert.equal(shouldResetAiSyncForEpisode(sEpA.aiSync, 'ep-b'), true);
+  assert.equal(shouldResetAiSyncForEpisode(sEpA.aiSync, ''), true);
+
+  // Legacy enabled state without episode key resets cleanly on next episode
+  const sLegacy = sanitizeSettings({
+    aiSync: { enabled: true },
+  });
+  assert.equal(sLegacy.aiSync.enabledEpisodeKey, '');
+  assert.equal(shouldResetAiSyncForEpisode(sLegacy.aiSync, 'ep-b'), true);
+
+  // Disabled state automatically clears enabledEpisodeKey and never triggers reset
+  const sOff = sanitizeSettings({
+    aiSync: { enabled: false, enabledEpisodeKey: 'ep-a' },
+  });
+  assert.equal(sOff.aiSync.enabled, false);
+  assert.equal(sOff.aiSync.enabledEpisodeKey, '');
+  assert.equal(shouldResetAiSyncForEpisode(sOff.aiSync, 'ep-b'), false);
 });

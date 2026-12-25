@@ -542,6 +542,17 @@ test('SubtitlesTab notice stack renders sequentially and dismisses last remainin
     const { SubtitlesTab } = await import('../src/ui/tab-subtitles.js');
     const tab = new SubtitlesTab({});
 
+    // Toolbar right controls keep dynamic AI Sync button on the left and pin [Aa slider] next to [Search] & [Star]
+    const toolbar = tab.el.children.find((c) => c.className === 'dlp-sub-toolbar');
+    const topRow = toolbar.children[0];
+    const rightControls = topRow.children.find((c) => c.className === 'dlp-sub-toolbar-right');
+    assert.deepEqual(rightControls.children, [
+      tab._aiDeltaBtn,
+      tab._sizeWrap,
+      tab._findToggleBtn,
+      tab._starFilterBtn,
+    ]);
+
     const baseArgs = {
       adapterState: {
         generation: 1,

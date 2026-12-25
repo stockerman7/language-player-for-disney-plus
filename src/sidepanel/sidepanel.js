@@ -1,7 +1,7 @@
 // Chrome Side Panel controller: connects to the active Disney+ tab's content script
 // and renders the [자막], [설정], and [단축키] tabs cleanly beside the video.
 
-import { HOTKEY_ACTIONS, SettingsStore } from '../storage/settings.js';
+import { HOTKEY_ACTIONS, SettingsStore, shouldResetAiSyncForEpisode } from '../storage/settings.js';
 import { NON_REPEATABLE_ACTIONS, REPEAT_THROTTLE_MS } from '../content/hotkeys.js';
 import { extractEpisodeKey } from '../storage/ai-sync-cache.js';
 import { clearAllChunkCache } from '../storage/chunk-cache.js';
@@ -55,6 +55,8 @@ const EMPTY_ADAPTER_STATE = {
   },
 };
 
+const PLAYBACK_PATH_RE = /(?:^|\/)(?:play|watch)(?:\/|$)/i;
+
 function isDisneyUrl(url) {
   return typeof url === 'string' && /^https:\/\/([^/]+\.)?disneyplus\.com\//i.test(url);
 }
@@ -86,7 +88,6 @@ class SidePanelController {
     this._aiRunning = false;
     this._aiNeedsSessionPermission = false;
     this._sessionAudioStream = null;
-    this._autoAttemptedEpisodes = new Set();
     this._starredEpisodeKey = '';
     this._starredKeys = new Set();
     this._bookmarksLoadSeq = 0;
@@ -250,10 +251,11 @@ class SidePanelController {
     this._aiSwitch.addEventListener('click', () => {
       const next = this._aiSwitch.getAttribute('aria-checked') !== 'true';
       if (next) {
+        const currentEpKey = this._currentPlaybackEpisodeKey();
         const hasSavedForEpisode = Boolean(this.adapterState?.aiSync?.active);
         if (hasSavedForEpisode) {
           // Reuse already-saved per-episode AI sync offsets immediately (zero API call, zero popup!)
-          this.settings.updateAiSync({ enabled: true });
+          this.settings.updateAiSync({ enabled: true, enabledEpisodeKey: currentEpKey });
           return;
         }
         const apiKey = String(this.settings.get().aiSync?.apiKey || '').trim();
@@ -265,13 +267,13 @@ class SidePanelController {
           );
           return;
         }
-        this.settings.updateAiSync({ enabled: true });
+        this.settings.updateAiSync({ enabled: true, enabledEpisodeKey: currentEpKey });
         if (this.connected && this.playbackActive) {
           this._triggerAiAutoSync();
         }
       } else {
         this._stopSessionAudioStream();
-        this.settings.updateAiSync({ enabled: false });
+        this.settings.updateAiSync({ enabled: false, enabledEpisodeKey: '' });
       }
     });
 
@@ -397,7 +399,11 @@ class SidePanelController {
     });
 
     // Settings updates (from either this Side Panel or shortcut/content script)
-    this.settings.subscribe(() => {
+    this.settings.subscribe((nextSettings) => {
+      if (!nextSettings?.aiSync?.enabled) {
+        this._stopSessionAudioStream();
+        this._aiNeedsSessionPermission = false;
+      }
       this._renderAll();
     });
 
@@ -461,6 +467,7 @@ class SidePanelController {
         if (typeof message.primaryIndex === 'number') {
           this.primaryIndex = message.primaryIndex;
         }
+        this._reconcileAiSyncForCurrentRoute();
         this._renderAll();
         const nextCueCount = this.adapterState?.primary?.cues?.length || 0;
         if (
@@ -471,10 +478,13 @@ class SidePanelController {
         ) {
           this.subtitlesTab.scrollToActive('auto', this._lastCurrentTime);
         }
-        this._maybeAutoRunAiSync(this._lastCurrentTime);
       } else if (message.type === 'DLP_TIME_UPDATE') {
+        const prevPathname = this.currentPathname;
         if (typeof message.pathname === 'string' && message.pathname) {
           this.currentPathname = message.pathname;
+        }
+        if (this.currentPathname !== prevPathname) {
+          this._reconcileAiSyncForCurrentRoute();
         }
         if (typeof message.paused === 'boolean') {
           this.paused = message.paused;
@@ -497,7 +507,6 @@ class SidePanelController {
             this._lastCurrentTime
           );
         }
-        this._maybeAutoRunAiSync(this._lastCurrentTime);
       }
     });
 
@@ -538,15 +547,13 @@ class SidePanelController {
       }
     });
 
-    // Lightweight self-healing check + periodic auto-sync eligibility check
+    // Lightweight self-healing check
     this._healthTimer = setInterval(() => {
       if (this._closing || document.hidden) return;
       if (!isDisneyUrl(this.activeTabUrl)) return;
       const hasLocalCues = (this.adapterState?.primary?.cues?.length || 0) > 0;
       if (!this.connected || !hasLocalCues) {
         this._refreshFromActiveTab({ keepOnTransientFailure: true });
-      } else {
-        this._maybeAutoRunAiSync(this._lastCurrentTime);
       }
     }, 2500);
 
@@ -841,8 +848,8 @@ class SidePanelController {
     }
     this.adapterState = res.adapterState || EMPTY_ADAPTER_STATE;
     this.primaryIndex = typeof res.primaryIndex === 'number' ? res.primaryIndex : -1;
+    this._reconcileAiSyncForCurrentRoute();
     this._renderAll();
-    this._maybeAutoRunAiSync(this._lastCurrentTime);
     const nextCueCount = this.adapterState?.primary?.cues?.length || 0;
     const nextGen = this.adapterState?.generation || 0;
     if (
@@ -913,90 +920,31 @@ class SidePanelController {
     }
   }
 
-  /**
-   * Automatically triggers AI sync when a new episode starts playing and enters dialogue
-   * (hands-free across series episodes whenever a live session stream or tabCapture grant exists).
-   */
-  _maybeAutoRunAiSync(currentTime) {
-    if (this._closing || this._aiRunning) return;
-    const s = this.settings.get();
-    if (s.enabled === false || !s.aiSync?.enabled) return;
-    if (!String(s.aiSync?.apiKey || '').trim()) return;
-    if (!this.connected || !this.playbackActive || this.paused) return;
-
-    const aiState = this.adapterState?.aiSync;
-    if (
-      aiState?.active ||
-      aiState?.status === 'capturing' ||
-      aiState?.status === 'analyzing' ||
-      aiState?.status === 'reset'
-    ) {
-      return;
+  _currentPlaybackEpisodeKey() {
+    let pathname = this.currentPathname;
+    if (!pathname) {
+      try {
+        pathname = new URL(this.activeTabUrl).pathname;
+      } catch {
+        pathname = '';
+      }
     }
-
-    const primary = this.adapterState?.primary;
-    if (!primary || primary.status !== 'ready' || !primary.cues?.length) return;
-
-    const episodeKey = this._currentEpisodeKey();
-    if (!episodeKey || this._autoAttemptedEpisodes.has(episodeKey)) return;
-
-    // Wait until playback reaches a real dialogue region (avoid silent rating card / intro music)
-    const t = Number.isFinite(currentTime) ? currentTime : 0;
-    const upcomingDialogue = primary.cues.filter(
-      (c) => c.end >= t - 0.5 && c.start <= t + DEFAULT_CAPTURE_DURATION_MS / 1000
-    );
-    if (upcomingDialogue.length === 0) return;
-
-    this._autoAttemptedEpisodes.add(episodeKey);
-
-    setTimeout(() => {
-      if (this._closing || this._aiRunning) return;
-      if (this._currentEpisodeKey() !== episodeKey) return;
-      if (this.adapterState?.aiSync?.active) return;
-
-      if (this.paused) {
-        // Episode hadn't actually started playing yet; allow retrying once playback starts
-        this._autoAttemptedEpisodes.delete(episodeKey);
-        return;
-      }
-
-      if (this._hasLiveSessionAudio()) {
-        console.info('[DLP:sp] Auto AI Sync starting via live session audio stream for', episodeKey);
-        this._aiNeedsSessionPermission = false;
-        this._runAiSyncWithStream(this._sessionAudioStream, {
-          keepStreamAlive: true,
-          isAuto: true,
-        });
-        return;
-      }
-
-      console.info('[DLP:sp] Auto AI Sync trying silent tabCapture for', episodeKey);
-      this._runSilentTabCaptureAutoSync(episodeKey);
-    }, 600);
+    if (!PLAYBACK_PATH_RE.test(String(pathname || ''))) return '';
+    return extractEpisodeKey(pathname);
   }
 
-  async _runSilentTabCaptureAutoSync(episodeKey) {
-    if (this._aiRunning || typeof this.activeTabId !== 'number') return;
-    this._aiRunning = true;
-    try {
-      const res = await chrome.runtime.sendMessage({
-        type: 'DLP_RUN_AI_SYNC',
-        tabId: this.activeTabId,
-        silentOnAuthError: true,
-      });
-      if (res && res.ok) {
-        this._aiNeedsSessionPermission = false;
-        await this._refreshFromActiveTab({ keepOnTransientFailure: true });
-      } else if (res && res.needsGesture) {
-        console.info('[DLP:sp] Auto AI Sync requires 1-time audio permission in this session');
-        this._aiNeedsSessionPermission = true;
-        this._renderAll();
-      }
-    } catch {
-      // Ignore silent auto-sync failures
-    } finally {
-      this._aiRunning = false;
-    }
+  /**
+   * Ensures AI Auto-Sync never carries over from a previous episode:
+   * when connected on a different episode (or outside playback), resets AI Sync to OFF.
+   */
+  _reconcileAiSyncForCurrentRoute() {
+    if (!this.connected) return;
+    const aiCfg = this.settings.get().aiSync;
+    const currentEpKey = this._currentPlaybackEpisodeKey();
+    if (!shouldResetAiSyncForEpisode(aiCfg, currentEpKey)) return;
+    this._stopSessionAudioStream();
+    this._aiNeedsSessionPermission = false;
+    this.settings.updateAiSync({ enabled: false, enabledEpisodeKey: '' });
   }
 
   async _triggerAiAutoSync() {
@@ -1017,8 +965,10 @@ class SidePanelController {
       return { ok: false, error: t('errAiNeedDisneyTab', undefined, 'Please run from an active Disney+ playback tab.') };
     }
 
-    if (!this.settings.get().aiSync?.enabled) {
-      this.settings.updateAiSync({ enabled: true });
+    const currentEpKey = this._currentPlaybackEpisodeKey();
+    const aiCfg = this.settings.get().aiSync;
+    if (!aiCfg?.enabled || aiCfg.enabledEpisodeKey !== currentEpKey) {
+      this.settings.updateAiSync({ enabled: true, enabledEpisodeKey: currentEpKey });
     }
 
     // Reuse live session audio stream immediately if already granted (zero popup!)
@@ -1056,7 +1006,7 @@ class SidePanelController {
         await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
-      // Keep original stream alive while AI Auto-Sync is ON so next episodes sync hands-free!
+      // Keep original stream alive while AI Auto-Sync stays ON in the current episode (stopped on OFF/episode change)
       this._aiNeedsSessionPermission = false;
       this._storeSessionAudioStream(rawStream);
       return await this._runAiSyncWithStream(this._sessionAudioStream, { keepStreamAlive: true });
@@ -1074,36 +1024,32 @@ class SidePanelController {
     }
   }
 
-  async _runAiSyncWithStream(stream, { keepStreamAlive = true, isAuto = false } = {}) {
+  async _runAiSyncWithStream(stream, { keepStreamAlive = true } = {}) {
     if (!stream || this._aiRunning) {
       return { ok: false, error: t('errAiAlreadyRunning', undefined, 'AI Auto-Sync is already running.') };
     }
 
     this._aiRunning = true;
     const targetTabId = this.activeTabId;
-    const episodeKey = this._currentEpisodeKey();
-    if (episodeKey) this._autoAttemptedEpisodes.add(episodeKey);
 
     try {
       const startCtx = await this._sendToActiveTab({ type: 'DLP_GET_AI_CONTEXT' });
       if (!startCtx || !startCtx.ok || !startCtx.playbackActive || !startCtx.baseCues?.length) {
-        if (isAuto && episodeKey) this._autoAttemptedEpisodes.delete(episodeKey);
         const errMsg = t(
           'errAiWaitSubtitles',
           undefined,
           'Please wait for subtitles to load before running AI Auto-Sync.'
         );
-        if (!isAuto) await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
+        await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
       if (startCtx.paused) {
-        if (isAuto && episodeKey) this._autoAttemptedEpisodes.delete(episodeKey);
         const errMsg = t(
           'errAiMustBePlaying',
           undefined,
           'AI Auto-Sync can only run while the video is playing.'
         );
-        if (!isAuto) await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
+        await this._sendToActiveTab({ type: 'DLP_AI_SYNC_STATUS', status: 'error', error: errMsg });
         return { ok: false, error: errMsg };
       }
 

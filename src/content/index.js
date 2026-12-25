@@ -18,7 +18,7 @@ import {
 import { buildFallbackChunkMap, extractFallbackChunksForText } from '../core/chunk-fallback-dict.js';
 import { ContentClock } from '../disney/clock.js';
 import { DisneySubtitleAdapter } from '../disney/adapter.js';
-import { SettingsStore, formatKeyCode } from '../storage/settings.js';
+import { SettingsStore, formatKeyCode, shouldResetAiSyncForEpisode } from '../storage/settings.js';
 import { loadEpisodeAiSync, removeEpisodeAiSync, saveEpisodeAiSync } from '../storage/ai-sync-cache.js';
 import {
   clearEpisodeChunkCache,
@@ -173,6 +173,10 @@ class DisneyLanguagePlayerApp {
 
   async init() {
     await this.settings.load();
+    const initialEpisodeKey = isPlaybackRoute() ? extractEpisodeKey(location.pathname) : '';
+    if (shouldResetAiSyncForEpisode(this.settings.get().aiSync, initialEpisodeKey)) {
+      await this.settings.updateAiSync({ enabled: false, enabledEpisodeKey: '' });
+    }
     const initialSettings = this.settings.get();
     this._lastEnabled = this.isEnabled();
     this._lastChunkEnabled = Boolean(initialSettings.chunkEnabled);
@@ -393,6 +397,7 @@ class DisneyLanguagePlayerApp {
           this._chunkReadOnlyKeys.clear();
           this._chunkContinueKeys.clear();
           this._pendingForceGenerateKey = '';
+          this._resetAiSyncOnEpisodeChange();
         }
         this._lastPathname = location.pathname;
       }
@@ -781,6 +786,12 @@ class DisneyLanguagePlayerApp {
         };
         this.adapter.applyAiSyncResult(result, { forceEnable: true });
         saveEpisodeAiSync(location.pathname, result);
+        const epKey = isPlaybackRoute() ? extractEpisodeKey(location.pathname) : '';
+        const aiCfg = this.settings.get().aiSync;
+        if (!aiCfg?.enabled || aiCfg.enabledEpisodeKey !== epKey) {
+          this._lastAiSyncEnabled = true;
+          this.settings.updateAiSync({ enabled: true, enabledEpisodeKey: epKey });
+        }
         const sStr = this._formatOffset(message.startOffset || 0);
         if (this.ui) {
           this.ui.showToast(
@@ -958,6 +969,13 @@ class DisneyLanguagePlayerApp {
     this.adapter.applyAiSyncResult(cached, { forceEnable: false });
   }
 
+  _resetAiSyncOnEpisodeChange() {
+    if (!this.settings.get().aiSync?.enabled) return;
+    this._lastAiSyncEnabled = false;
+    this.adapter.setAiSyncEnabled(false);
+    this.settings.updateAiSync({ enabled: false, enabledEpisodeKey: '' });
+  }
+
   _checkRoute() {
     if (location.pathname !== this._lastPathname) {
       const prevEp = extractEpisodeKey(this._lastPathname);
@@ -969,6 +987,9 @@ class DisneyLanguagePlayerApp {
         this._chunkReadOnlyKeys.clear();
         this._chunkContinueKeys.clear();
         this._pendingForceGenerateKey = '';
+        this._resetAiSyncOnEpisodeChange();
+      } else if (!isPlaybackRoute()) {
+        this._resetAiSyncOnEpisodeChange();
       }
       this._clearSeekAnchor();
       this._rhythmRepeatCue = null;

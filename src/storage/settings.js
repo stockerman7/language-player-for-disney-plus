@@ -96,6 +96,7 @@ export const GEMINI_MODELS = [
 
 export const DEFAULT_AI_SYNC = {
   enabled: false,
+  enabledEpisodeKey: '',
   apiKey: '',
   model: 'gemini-3.5-transcribe',
   modelExplicitlyChosen: false,
@@ -342,12 +343,30 @@ function sanitizeAiSync(raw) {
     model = DEFAULT_AI_SYNC.model;
   }
 
+  const enabled = typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_AI_SYNC.enabled;
+  const enabledEpisodeKey =
+    enabled && typeof src.enabledEpisodeKey === 'string' ? src.enabledEpisodeKey.trim() : '';
+
   return {
-    enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_AI_SYNC.enabled,
+    enabled,
+    enabledEpisodeKey,
     apiKey: typeof src.apiKey === 'string' ? src.apiKey.trim() : '',
     model,
     modelExplicitlyChosen: explicit,
   };
+}
+
+/**
+ * Returns true when AI Auto-Sync is currently enabled from a different episode
+ * (or outside a playback episode) and should reset to OFF by default.
+ */
+export function shouldResetAiSyncForEpisode(aiSync, currentEpisodeKey) {
+  if (!aiSync || !aiSync.enabled) return false;
+  const currentKey = typeof currentEpisodeKey === 'string' ? currentEpisodeKey.trim() : '';
+  if (!currentKey) return true;
+  const enabledKey =
+    typeof aiSync.enabledEpisodeKey === 'string' ? aiSync.enabledEpisodeKey.trim() : '';
+  return enabledKey !== currentKey;
 }
 
 function sanitizeChunkApi(raw) {

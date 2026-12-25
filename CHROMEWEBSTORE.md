@@ -18,11 +18,11 @@ Turn Disney+ into a language-learning and shadowing player with dual subtitles, 
 
 What's New:
 
+- v1.3.7: Added automatic focus release after clicking Side Panel switches, buttons, checkboxes, dropdowns, and sliders so hotkeys work immediately without clicking empty space; reset AI Auto-Sync to OFF by default when moving to another episode; pinned the `Aa` subtitle text size slider beside Search so dynamic AI Sync / Retry buttons appear to its left.
+
 - v1.3.6: Fixed missing underlines after Alt(Option)+Hover lookup, forwarded `Space` and hover modifiers (`Alt`/`Shift`/`Ctrl`) while the Side Panel is focused, and improved hover-to-word lookup reliability.
 
 - v1.3.5: Fixed hover-pause vs. click-to-replay conflicts and ensured paused Side Panel subtitle clicks immediately highlight and sync to the selected line.
-
-- v1.3.4: Added Rhythm & Stress Visualization (`Style > Rhythm`, hotkey `N`), smoother subtitle-level seeking with `/` one-shot repeat & auto-pause, and seamless multi-word chunk hover styling.
 
 Key Features:
 
@@ -57,11 +57,11 @@ All settings, bookmarks, caches, and optional API keys stay locally on your devi
 
 최근 업데이트:
 
+- v1.3.7: 사이드 패널의 스위치·버튼·체크박스·드롭다운·슬라이더를 마우스로 조작한 직후 포커스를 자동 해제해 여백 클릭 없이 단축키가 바로 동작하도록 개선, 다음 에피소드 이동 시 AI 싱크 기본 OFF 초기화, 자막 탭 `Aa` 글자 크기 슬라이더를 검색 버튼 옆으로 고정(동적 AI 싱크·재시도 버튼은 좌측 배치).
+
 - v1.3.6: `Alt(Option)+호버` 분석 후 밑줄 누락 수정, 사이드 패널 포커스 상태 `Space`·호버 수식키(`Alt`/`Shift`/`Ctrl`) 전달, 개별 단어 호버 안정성 개선.
 
 - v1.3.5: 자막 호버 일시 정지와 좌클릭 1회 재생 간 충돌 해결 및 일시 정지 상태 자막 리스트 클릭 시 즉시 하이라이트·이동 동기화.
-
-- v1.3.4: `[스타일] > [리듬]` 강세 시각화(단축키 `N`) 추가, 자막 이동 정밀화 및 `/` 1회 반복 후 자동 정지, 다단어 청크 호버 스타일 개선.
 
 주요 기능:
 
@@ -116,7 +116,7 @@ Korean (한국어) — English listing also provided above (add both locales in 
 
 ## Permissions Justification
 
-> **Status Guide (`v1.3.6`)**: No permissions or justification texts changed in `v1.3.6` (no CWS Privacy tab update needed). When a permission or justification text changes in a future release, mark its Status as `Updated (vX.Y.Z)`.
+> **Status Guide (`v1.3.7`)**: No permissions or justification texts changed in `v1.3.7` (no CWS Privacy tab update needed). When a permission or justification text changes in a future release, mark its Status as `Updated (vX.Y.Z)`.
 
 | Permission                                    | Type             | Status                  | Justification (Copy directly into CWS Privacy tab)                                                                                                                                                                                                                                                                                                   |
 | --------------------------------------------- | ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -190,8 +190,9 @@ https://github.com/stockerman7/language-player-for-disney-plus
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.3.6 | 2026-12-23 | Fixed missing underlines after manual `Alt(Option)+Hover` lookups by promoting hidden filtered-out AI chunks in-place to `source: 'user'`, preserving user-promoted chunks during background AI batch merges, and promoting wildcard-cached (`*\|word`) entries without redundant API calls; removed duplicate `_clearChunkCacheItem` method; forwarded `Space` (play/pause) and pure hover modifiers (`Alt`/`Shift`/`Control`) from the focused Side Panel to the active Disney+ tab (`DLP_TOGGLE_PLAY`, `DLP_HOVER_MODIFIER`); added direct `pointerover` hover-zone fallback, multi-word chunk space-gap snapping to adjacent words on `Alt(Option)+Hover`, persistent single-word popup after `Alt` release, dwell-timer cancellation on popup entry, and `event.code` modifier checks for macOS/IME compatibility; expanded unit tests to 73/73. | Ready for Upload |
-| 1.3.5 | 2026-12-20 | Fixed intermittent hover-pause vs. left-click 1-shot replay conflicts by unifying click/hover hitbox across `layerEl` (including `::after` cushion), canceling pending hover timers on `pointerdown`, suppressing hover re-pauses during active 1-shot replay (while keeping Rhythm pulse visible), and serializing `pause`/`resume` bridge commands (`playbackControlSeq`); fixed Side Panel subtitle list clicks while paused with `+0.06s` frame-safe offset, optimistic highlight sync, `pendingDirectSeek` retention while paused, and `> 0.02s` `stationaryPause` sensitivity; expanded unit tests to 71/71. | Ready for Upload |
+| 1.3.7 | 2026-12-25 | Added delegated Side Panel pointer auto-blur (`src/sidepanel/focus-guard.js`) for buttons, switches, segmented controls, checkboxes (including `<label>`-forwarded clicks), `<select>` dropdowns (`change`), and range sliders (`pointerup`/`change`) so hotkeys work immediately without clicking empty space while preserving keyboard navigation (`Tab`/`Enter`/`←`/`→`) and text inputs; scoped AI Auto-Sync ON state to the active episode (`enabledEpisodeKey`, `shouldResetAiSyncForEpisode`) so AI Sync resets to OFF by default on next episode or non-playback routes, stopping active session audio streams and removing cross-episode auto-run triggers (existing per-episode cached offsets remain reusable on toggle ON); moved the dynamic AI Sync / Retry button left of the `Aa` text size slider in `[Subtitles]` so `Aa` stays pinned beside Search & Bookmark buttons; expanded unit tests to 75/75. | Ready for Upload |
+| 1.3.6 | 2026-12-23 | Fixed missing underlines after manual `Alt(Option)+Hover` lookups by promoting hidden filtered-out AI chunks in-place to `source: 'user'`, preserving user-promoted chunks during background AI batch merges, and promoting wildcard-cached (`*\|word`) entries without redundant API calls; removed duplicate `_clearChunkCacheItem` method; forwarded `Space` (play/pause) and pure hover modifiers (`Alt`/`Shift`/`Control`) from the focused Side Panel to the active Disney+ tab (`DLP_TOGGLE_PLAY`, `DLP_HOVER_MODIFIER`); added direct `pointerover` hover-zone fallback, multi-word chunk space-gap snapping to adjacent words on `Alt(Option)+Hover`, persistent single-word popup after `Alt` release, dwell-timer cancellation on popup entry, and `event.code` modifier checks for macOS/IME compatibility; expanded unit tests to 73/73. | Published |
+| 1.3.5 | 2026-12-20 | Fixed intermittent hover-pause vs. left-click 1-shot replay conflicts by unifying click/hover hitbox across `layerEl` (including `::after` cushion), canceling pending hover timers on `pointerdown`, suppressing hover re-pauses during active 1-shot replay (while keeping Rhythm pulse visible), and serializing `pause`/`resume` bridge commands (`playbackControlSeq`); fixed Side Panel subtitle list clicks while paused with `+0.06s` frame-safe offset, optimistic highlight sync, `pendingDirectSeek` retention while paused, and `> 0.02s` `stationaryPause` sensitivity; expanded unit tests to 71/71. | Published |
 | 1.3.4 | 2026-12-20 | Added `[Style] > [Rhythm]` sub-tab (hotkey `N`) with 3 modes (`Always Pulse` / `Pulse on Repeat` / `Repeat Only`), unified borderless mint highlight matching chunk hover (minus underline), zero-reflow micro-pulse, `±0.50s` timing fine-offset (negative = earlier, positive = later) with VTT reading-tail cap, primary-subtitle pause linkage, fixed-height mode hints, and Reset to Defaults button; upgraded subtitle navigation with frame-accurate intra-buffer seeking, `/` one-shot repeat & auto-pause at cue end, auto-releasing anchors, `event.repeat` throttling, and Side Panel hotkey forwarding; fixed multi-word chunk hover spacing notch; expanded `_locales` to 363/363 keys and unit tests to 70/70. | Published |
 | 1.3.3 | 2026-12-19 | Serialized `registerContextMenus()` via promise chain and consumed `chrome.runtime.lastError` in callbacks (eliminating `Cannot create item with duplicate id dlp-google-image-search`); added `.catch(() => {})` on `chrome.sidePanel.setOptions()` in `toggleSidePanelForTab()` (keeping synchronous user gesture); added synchronous `aiSyncInFlight` mutex in `runAiAutoSync()` / `DLP_ANALYZE_AI_SYNC_CLIP`; wrapped async callbacks & `sendResponse` across `service-worker.js` (`safeSendResponse`, `initializeServiceWorker`), `content/index.js` (`DLP_REANALYZE_CURRENT_EPISODE`), and `offscreen.js` in `try/catch`; clarified English primary / all-language secondary subtitle scope in EN/KO store listing; synced GitHub Pages bilingual user guide (`docs/`) to `v1.3.3`. | Published |
 | 1.3.2 | 2026-12-17 | Eliminated Side Panel opening delay & `00:00` first-frame flash by activating the Subtitles tab at `t=0ms`, parallelizing startup IPC (`Promise.all`), snapping synchronously on `auto`, hiding initial unpositioned list frames (`.dlp-cue-list.is-initial-positioning`), and adding `ResizeObserver` + pending scroll recovery for zero-height init, same-index ticks, dialogue gaps (`primaryIndex === -1`), progressive HLS loading, and viewport resizes; renamed Chunk Display Filter category D to `Advanced Vocab · Uncommon Words` / `고급 어휘 · 생소한 단어`; expanded unit tests to 59/59. | Published |
